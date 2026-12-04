@@ -42,7 +42,7 @@ def _api_key(name: str) -> str:
     return value
 
 
-def _complete(url: str, key: str, body: dict[str, Any], attempts: int = 4) -> dict[str, Any]:
+def _complete(url: str, key: str, body: dict[str, Any], timeout: float, attempts: int = 4) -> dict[str, Any]:
     """One chat completion, retried on a transport error or a 429/5xx. Raises after the last attempt."""
     request = urllib.request.Request(
         url,
@@ -51,7 +51,7 @@ def _complete(url: str, key: str, body: dict[str, Any], attempts: int = 4) -> di
     )
     for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = json.load(response)
             if "choices" in payload:
                 return payload
@@ -97,7 +97,7 @@ def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str
     }
     started = time.time()
     try:
-        payload = _complete(args.url, key, body)
+        payload = _complete(args.url, key, body, args.timeout)
     except Exception as error:  # noqa: BLE001 - one failed request is recorded and scored 0, not fatal to the run
         return {"scenario_id": scenario.scenario_id, "error": repr(error), "reply": "", "score": 0.0, "parsed": False}
     message = payload["choices"][0]["message"]
@@ -134,6 +134,7 @@ def main() -> None:
     parser.add_argument("--seed_field", default="seed", help="the request field for the seed; Mistral: random_seed")
     parser.add_argument("--extra_body", default="{}", help="JSON object merged into every request body")
     parser.add_argument("--tag", default="", help="suffix for the output file names, to keep runs apart")
+    parser.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for one reply")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
