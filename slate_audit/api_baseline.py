@@ -73,7 +73,7 @@ def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str
         "messages": [{"role": "user", "content": render_prompt(scenario)}],
         "temperature": args.temperature,
         "max_tokens": args.max_tokens,
-        "seed": args.seed,
+        args.seed_field: args.seed,
     }
     started = time.time()
     try:
@@ -111,6 +111,7 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max_tokens", type=int, default=8000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed_field", default="seed", help="the request field for the seed; Mistral: random_seed")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
