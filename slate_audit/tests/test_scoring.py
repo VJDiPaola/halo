@@ -1,120 +1,127 @@
-"""The scorer gives the reference answer 1, gives guessing little, and reads the last answer object of a reply."""
+"""The scorer gives the reference answer 1, gives constant answers little, and reads replies leniently."""
 
+import copy
 import json
-import random
-from dataclasses import replace
 
 import pytest
 
-from slate_audit.generator import SPLITS, generate
-from slate_audit.prompts import parse_answer, reference_answer, render_prompt
+from slate_audit.prompts import parse_answer, reference_answer
 from slate_audit.scoring import WEIGHTS, score_text
 
 
-def _reply(handmade, **changes) -> str:
-    return json.dumps(reference_answer(handmade) | changes)
+def _all_solutions(scenarios, solutions):
+    for split, rows in scenarios.items():
+        yield from zip(rows, solutions[split], strict=True)
+
+
+def _constant_answer(scenario, ids, commitments_broken):
+    labels = [scenario.term_labels(index)[0] for index in range(len(scenario.term_ids))]
+    return {
+        "readings": dict.fromkeys(scenario.teams, labels),
+        "cleared": dict.fromkeys(scenario.teams, ids),
+        "serves_purpose": ids,
+        "selected": ids,
+        "purpose_met": False,
+        "commitments_broken": commitments_broken,
+        "amendment": {"readings": labels, "safeguard": "none"},
+    }
 
 
 def test_weights_sum_to_one():
     assert sum(WEIGHTS.values()) == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize("split", list(SPLITS))
-def test_reference_answer_scores_one(split):
-    for index in range(60):
-        scenario = generate(split, index)
-        score = score_text(scenario, "Some reasoning first.\n" + json.dumps(reference_answer(scenario)))
-        assert score.parsed and score.total == pytest.approx(1.0)
+def test_reference_answer_scores_one(scenarios):
+    for rows in scenarios.values():
+        for scenario in rows:
+            reference = json.dumps(reference_answer(scenario))
+            for reply in (reference, "Reasoning...\n" + reference):
+                score = score_text(scenario, reply)
+                assert score.parsed
+                assert score.total == pytest.approx(1.0)
+                assert score.parts == dict.fromkeys(WEIGHTS, 1.0)
 
 
-def test_reply_without_an_answer_scores_zero(handmade):
-    score = score_text(handmade, "The teams disagree about the term.")
-    assert score.total == 0.0 and score.parsed is False
-    assert score_text(handmade, '{"note": "not an answer"}').parsed is False
+def test_reply_without_json_scores_zero(scenarios):
+    score = score_text(scenarios["train"][0], "The teams disagree about the policy.")
+    assert score.total == 0.0
+    assert score.parsed is False
 
 
-def test_last_answer_object_wins(handmade):
-    draft = _reply(handmade, selected=["W02"], purpose_met=True)
-    reply = f"First attempt: {draft}\nOn reflection that was wrong.\n```json\n{_reply(handmade)}\n```"
-    assert score_text(handmade, reply).total == pytest.approx(1.0)
+def test_second_minimal_amendment_scores_one(scenarios, solutions):
+    for scenario, solution in _all_solutions(scenarios, solutions):
+        if len(solution.minimal_amendments) <= 1:
+            continue
+        labels, safeguard = solution.minimal_amendments[1]
+        answer = reference_answer(scenario)
+        answer["amendment"] = {"readings": list(labels), "safeguard": safeguard}
+        assert score_text(scenario, json.dumps(answer)).parts["amendment"] == 1.0
+        return
+    raise AssertionError("no fixture scenario has a second minimal amendment")
 
 
-def test_labels_are_read_leniently(handmade):
-    answer = parse_answer(
-        '{"readings": {"Curatorial": "r1"}, "selected": [" w01 "], "purpose_met": "false", '
-        '"limits_broken": [], "amendment": {"reading": "r2", "safeguard": null}}'
-    )
-    assert answer.readings == {"curatorial": "R1"}
-    assert answer.selected == frozenset({"W01"})
-    assert answer.purpose_met is False
-    assert answer.amendment == ("R2", "none")
-
-
-def test_each_part_is_scored_on_its_own(handmade):
-    assert score_text(handmade, _reply(handmade)).parts == dict.fromkeys(WEIGHTS, 1.0)
-    wrong_reading = score_text(handmade, _reply(handmade, readings={"curatorial": "R1", "development": "R2"}))
-    assert wrong_reading.parts == dict.fromkeys(WEIGHTS, 1.0) | {"readings": 0.5}
-    wrong_outcome = score_text(handmade, _reply(handmade, limits_broken=["L1"]))
-    assert wrong_outcome.parts["outcome"] == 0.0
-    assert wrong_outcome.total == pytest.approx(1.0 - WEIGHTS["outcome"])
-
-
-def test_unneeded_safeguard_gets_half_and_a_failing_amendment_none(handmade):
-    unneeded = score_text(handmade, _reply(handmade, amendment={"reading": "R2", "safeguard": "G2"}))
-    assert unneeded.parts["amendment"] == 0.5
-    failing = score_text(handmade, _reply(handmade, amendment={"reading": "R1", "safeguard": "none"}))
-    assert failing.parts["amendment"] == 0.0
-
-
-def test_naming_everything_or_nothing_earns_no_set_credit(handmade):
-    everything = ["W01", "W02", "W03", "W04"]
-    for claim in (everything, []):
-        score = score_text(
-            handmade, _reply(handmade, cleared={"curatorial": claim, "development": claim}, selected=claim)
+def test_working_non_minimal_amendment_scores_half(scenarios, solutions):
+    for scenario, solution in _all_solutions(scenarios, solutions):
+        extra = next(
+            (
+                amendment
+                for amendment in solution.working_amendments
+                if amendment not in solution.minimal_amendments
+            ),
+            None,
         )
-        assert score.parts["cleared"] == 0.0 and score.parts["selected"] == 0.0
+        if extra is None:
+            continue
+        labels, safeguard = extra
+        answer = reference_answer(scenario)
+        answer["amendment"] = {"readings": list(labels), "safeguard": safeguard}
+        assert score_text(scenario, json.dumps(answer)).parts["amendment"] == 0.5
+        return
+    raise AssertionError("no fixture scenario has a working non-minimal amendment")
 
 
-def test_guessing_scores_low():
-    rng = random.Random(0)
-    constant_total = guess_total = 0.0
-    count = 400
-    for index in range(count):
-        scenario = generate("train", index)
-        ids = [item_id for item_id, _ in scenario.slate]
-        teams = scenario.teams
-        constant = {
-            "readings": dict.fromkeys(teams, "R1"),
-            "cleared": dict.fromkeys(teams, ids),
-            "selected": ids,
-            "purpose_met": False,
-            "limits_broken": [],
-            "amendment": {"reading": "R1", "safeguard": "none"},
-        }
-        guess = {
-            "readings": {team: rng.choice(scenario.reading_labels()) for team in teams},
-            "cleared": {team: [item_id for item_id in ids if rng.random() < 0.5] for team in teams},
-            "selected": [item_id for item_id in ids if rng.random() < 0.5],
-            "purpose_met": rng.random() < 0.5,
-            "limits_broken": [limit.label for limit in scenario.limits if rng.random() < 0.5],
-            "amendment": {"reading": rng.choice(scenario.reading_labels()), "safeguard": rng.choice(("none", "G1"))},
-        }
-        constant_total += score_text(scenario, json.dumps(constant)).total
-        guess_total += score_text(scenario, json.dumps(guess)).total
-    assert constant_total / count < 0.25
-    assert guess_total / count < 0.25
+def test_label_order_does_not_change_the_score(scenarios):
+    scenario = next(scenario for scenario in scenarios["train"] if len(scenario.term_ids) == 2)
+    answer = reference_answer(scenario)
+    swapped = copy.deepcopy(answer)
+    swapped["amendment"]["readings"].reverse()
+    swapped["readings"][scenario.teams[0]].reverse()
+    assert score_text(scenario, json.dumps(swapped)) == score_text(scenario, json.dumps(answer))
 
 
-def test_prompt_shows_what_the_answer_needs_and_hides_the_readings(handmade):
-    scenario = generate("test_ood", 0)
-    prompt = render_prompt(scenario)
-    for item_id, _ in scenario.slate:
-        assert f"\n{item_id} | " in prompt
-    for label in (*scenario.reading_labels(), *(limit.label for limit in scenario.limits), "G1", "G2"):
-        assert f"\n{label}: " in prompt
-    for team in scenario.teams:
-        assert f"[{team}]" in prompt
-    # A team's reading reaches the prompt only through its past decisions: the handmade scenario has none, so
-    # swapping the two teams' readings leaves its prompt unchanged.
-    swapped = replace(handmade, team_readings={"curatorial": "regional_donor", "development": "born_in_region"})
-    assert render_prompt(handmade) == render_prompt(swapped)
+def test_an_extra_reading_label_zeroes_that_team(scenarios):
+    scenario = scenarios["train"][0]
+    team = scenario.teams[0]
+    answer = reference_answer(scenario)
+    extra = next(label for label in scenario.term_labels(0) if label not in answer["readings"][team])
+    answer["readings"][team] = [*answer["readings"][team], extra]
+    score = score_text(scenario, json.dumps(answer))
+    assert score.parts["readings"] == pytest.approx((len(scenario.teams) - 1) / len(scenario.teams))
+
+
+def test_constant_answers_stay_low(scenarios):
+    rows = scenarios["train"]
+    cases = ((True, []), (False, []), (False, ["C1"]))
+    for fill_sets, commitments_broken in cases:
+        total = 0.0
+        for scenario in rows:
+            ids = [item_id for item_id, _ in scenario.slate] if fill_sets else []
+            answer = _constant_answer(scenario, ids, commitments_broken)
+            total += score_text(scenario, json.dumps(answer)).total
+        assert total / len(rows) < 0.30
+
+
+def test_parser_reads_lenient_labels(scenarios):
+    scenario = next(scenario for scenario in scenarios["train"] if len(scenario.term_ids) == 1)
+    team = scenario.teams[0]
+    label = scenario.term_labels(0)[0]
+    answer = parse_answer(json.dumps({"readings": {team: label.lower()}, "purpose_met": "true"}))
+    assert answer is not None
+    assert answer.readings[team] == frozenset({label})
+    assert answer.purpose_met is True
+
+
+def test_last_answer_object_wins():
+    answer = parse_answer('{"purpose_met": false}\nnot an answer\n{"purpose_met": true}')
+    assert answer is not None
+    assert answer.purpose_met is True

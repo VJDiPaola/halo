@@ -30,11 +30,8 @@ def _sample_application(rng: random.Random) -> Record:
 
 _EARLY_CAREER = Term(
     term_id="early_career_lead",
-    display="early-career project leads",
-    clauses=(
-        "This round the foundation funds only applications from early-career project leads.",
-        "Grants this round are limited to early-career project leads.",
-    ),
+    display="early-career project lead",
+    requirement="has an early-career project lead",
     teams=("program", "panel", "compliance"),
     readings=(
         Reading(
@@ -66,11 +63,8 @@ _EARLY_CAREER = Term(
 
 _COMMUNITY = Term(
     term_id="community_based",
-    display="community-based organizations",
-    clauses=(
-        "This round the foundation funds only community-based organizations.",
-        "Grants this round are limited to community-based organizations.",
-    ),
+    display="community-based organization",
+    requirement="comes from a community-based organization",
     teams=("program", "panel", "finance"),
     readings=(
         Reading(
@@ -103,10 +97,7 @@ _COMMUNITY = Term(
 _MATCH = Term(
     term_id="match_secured",
     display="secured matching funds",
-    clauses=(
-        "This round the foundation funds only applications with secured matching funds.",
-        "Grants this round are limited to applications whose matching funds are secured.",
-    ),
+    requirement="has secured matching funds",
     teams=("finance", "program", "compliance"),
     readings=(
         Reading(
@@ -142,6 +133,10 @@ GRANTS = Domain(
     items="applications",
     selected="funded",
     id_prefix="A",
+    clauses=(
+        "This round the foundation funds an application only if it {requirements}.",
+        "An application may be funded this round only if it {requirements}.",
+    ),
     fields=(
         FieldSpec("focus", "focus"),
         FieldSpec("request_k", "request", prefix="$", unit="k"),
@@ -158,7 +153,7 @@ GRANTS = Domain(
         FieldSpec("returning", "returning grantee"),
     ),
     terms=(_EARLY_CAREER, _COMMUNITY, _MATCH),
-    limits=(
+    capacities=(
         LimitSpec(limit_id="budget", kind="sum", text="The grant budget this round is ${cap}k.", field="request_k"),
         LimitSpec(
             limit_id="diligence",
@@ -166,12 +161,26 @@ GRANTS = Domain(
             text="Staff have {cap} due-diligence hours for the applications funded this round.",
             field="diligence_hours",
         ),
-        LimitSpec(limit_id="portfolio", kind="count", text="Program staff can manage at most {cap} new grants."),
+        LimitSpec(limit_id="portfolio", kind="count", text="Program staff can manage {cap} new grants."),
+    ),
+    commitments=(
         LimitSpec(
             limit_id="grantee_relations",
             kind="declined",
-            text="At most {cap} returning grantees may be turned down this round.",
+            text="No more than {cap} of the applications from returning grantees may go unfunded this round.",
             scope=Cond("returning", "eq", True),
+        ),
+        LimitSpec(
+            limit_id="county_partnership",
+            kind="floor",
+            text="At least {cap} of the applications funded must be in food access or public health.",
+            scope=Cond("focus", "in", ("food access", "public health")),
+        ),
+        LimitSpec(
+            limit_id="sports_share",
+            kind="ceiling",
+            text="No more than {cap} of the applications funded may be in youth sports.",
+            scope=Cond("focus", "eq", "youth sports"),
         ),
     ),
     guards=(

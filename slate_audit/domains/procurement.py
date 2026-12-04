@@ -30,11 +30,8 @@ def _sample_bid(rng: random.Random) -> Record:
 
 _LOCAL = Term(
     term_id="local_supplier",
-    display="local suppliers",
-    clauses=(
-        "This cycle the agency awards contracts only to local suppliers.",
-        "Contracts this cycle are limited to local suppliers.",
-    ),
+    display="local supplier",
+    requirement="comes from a local supplier",
     teams=("purchasing", "finance", "operations"),
     readings=(
         Reading(
@@ -66,11 +63,8 @@ _LOCAL = Term(
 
 _SMALL = Term(
     term_id="small_business",
-    display="small businesses",
-    clauses=(
-        "This cycle the agency awards contracts only to small businesses.",
-        "Contracts this cycle are limited to small businesses.",
-    ),
+    display="small business",
+    requirement="comes from a small business",
     teams=("purchasing", "finance", "compliance"),
     readings=(
         Reading(
@@ -102,11 +96,8 @@ _SMALL = Term(
 
 _SUSTAINABLE = Term(
     term_id="sustainable_product",
-    display="sustainable products",
-    clauses=(
-        "This cycle the agency buys only sustainable products.",
-        "Contracts this cycle are limited to sustainable products.",
-    ),
+    display="sustainable product",
+    requirement="is for a sustainable product",
     teams=("sustainability", "purchasing", "operations"),
     readings=(
         Reading(
@@ -142,6 +133,10 @@ PROCUREMENT = Domain(
     items="bids",
     selected="awarded",
     id_prefix="B",
+    clauses=(
+        "This cycle the agency awards a bid only if it {requirements}.",
+        "A bid may be awarded this cycle only if it {requirements}.",
+    ),
     fields=(
         FieldSpec("category", "category"),
         FieldSpec("bid_k", "bid", prefix="$", unit="k"),
@@ -158,7 +153,7 @@ PROCUREMENT = Domain(
         FieldSpec("incumbent", "current vendor"),
     ),
     terms=(_LOCAL, _SMALL, _SUSTAINABLE),
-    limits=(
+    capacities=(
         LimitSpec(limit_id="budget", kind="sum", text="The contract budget for this cycle is ${cap}k.", field="bid_k"),
         LimitSpec(
             limit_id="onboarding",
@@ -166,12 +161,29 @@ PROCUREMENT = Domain(
             text="Vendor onboarding has {cap} staff hours for the bids awarded this cycle.",
             field="onboarding_hours",
         ),
-        LimitSpec(limit_id="receiving", kind="count", text="Receiving can handle at most {cap} awarded bids."),
+        LimitSpec(limit_id="receiving", kind="count", text="Receiving can handle {cap} awarded bids."),
+    ),
+    commitments=(
         LimitSpec(
             limit_id="continuity",
             kind="declined",
-            text="At most {cap} current vendors may be turned down this cycle without service gaps.",
+            text="No more than {cap} of the bids from current vendors may go unawarded this cycle.",
             scope=Cond("incumbent", "eq", True),
+        ),
+        LimitSpec(
+            limit_id="expiring_services",
+            kind="floor",
+            text=(
+                "At least {cap} of the bids awarded must be for janitorial or catering, "
+                "where contracts end this cycle."
+            ),
+            scope=Cond("category", "in", ("janitorial", "catering")),
+        ),
+        LimitSpec(
+            limit_id="security_review",
+            kind="ceiling",
+            text="No more than {cap} of the bids awarded may be for IT hardware, which security must review.",
+            scope=Cond("category", "eq", "IT hardware"),
         ),
     ),
     guards=(

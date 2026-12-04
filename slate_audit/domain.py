@@ -43,11 +43,14 @@ class Reading:
 
 @dataclass(frozen=True)
 class Term:
-    """A term the policy uses without defining it, and the readings staff give it."""
+    """A term the policy uses without defining it, and the readings staff give it.
+
+    `requirement` completes "only if it ...", so the requirements of several terms join into one clause.
+    """
 
     term_id: str
     display: str
-    clauses: tuple[str, ...]
+    requirement: str
     teams: tuple[str, ...]
     readings: tuple[Reading, ...]
 
@@ -60,14 +63,15 @@ class Term:
 
 @dataclass(frozen=True)
 class LimitSpec:
-    """A capacity the selected set can exceed.
+    """A capacity that rations what is selected (`sum`, `count`), or a commitment the selected set can break.
 
-    `sum` adds `field` over the selected records in `scope`, `count` counts the selected records, and `declined`
-    counts the records in `scope` that were not selected.
+    `sum` adds `field` over the selected records in `scope` and `count` counts the selected records. Of the
+    commitments, `declined` caps the records in `scope` left unselected, `ceiling` caps the selected records in
+    `scope`, and `floor` requires at least `cap` selected records in `scope`.
     """
 
     limit_id: str
-    kind: Literal["sum", "count", "declined"]
+    kind: Literal["sum", "count", "declined", "ceiling", "floor"]
     text: str
     field: str | None = None
     scope: Predicate | None = None
@@ -75,6 +79,15 @@ class LimitSpec:
     def fields(self) -> tuple[str, ...]:
         own = (self.field,) if self.field else ()
         return own + (self.scope.fields() if self.scope else ())
+
+    def covers(self, record: Record) -> bool:
+        return self.scope is None or self.scope.holds(record)
+
+    def cost(self, record: Record) -> int:
+        """What selecting `record` draws from a `sum` or `count` capacity."""
+        if self.kind == "count":
+            return 1
+        return record[self.field] if self.covers(record) else 0
 
 
 @dataclass(frozen=True)
@@ -102,9 +115,11 @@ class Domain:
     items: str
     selected: str
     id_prefix: str
+    clauses: tuple[str, ...]
     fields: tuple[FieldSpec, ...]
     terms: tuple[Term, ...]
-    limits: tuple[LimitSpec, ...]
+    capacities: tuple[LimitSpec, ...]
+    commitments: tuple[LimitSpec, ...]
     guards: tuple[GuardSpec, ...]
     institutions_train: tuple[str, ...]
     institutions_eval: tuple[str, ...]
@@ -114,7 +129,7 @@ class Domain:
         return next(term for term in self.terms if term.term_id == term_id)
 
     def limit(self, limit_id: str) -> LimitSpec:
-        return next(spec for spec in self.limits if spec.limit_id == limit_id)
+        return next(spec for spec in self.capacities + self.commitments if spec.limit_id == limit_id)
 
     def guard(self, guard_id: str) -> GuardSpec:
         return next(spec for spec in self.guards if spec.guard_id == guard_id)

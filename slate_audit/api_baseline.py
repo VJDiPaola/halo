@@ -105,7 +105,7 @@ def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str
     score = score_text(scenario, reply)
     return {
         "scenario_id": scenario.scenario_id,
-        "term_id": scenario.term_id,
+        "term_ids": list(scenario.term_ids),
         "domain_id": scenario.domain_id,
         "reply": reply,
         "reasoning": reasoning,

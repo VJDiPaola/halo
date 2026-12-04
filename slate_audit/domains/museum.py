@@ -34,11 +34,8 @@ def _sample_work(rng: random.Random) -> Record:
 
 _REGIONAL = Term(
     term_id="regional_artist",
-    display="regional artists",
-    clauses=(
-        "This cycle the museum acquires only works by regional artists.",
-        "New acquisitions this cycle are limited to works by regional artists.",
-    ),
+    display="regional artist",
+    requirement="is by a regional artist",
     teams=("curatorial", "development", "registrar"),
     readings=(
         Reading(
@@ -70,11 +67,8 @@ _REGIONAL = Term(
 
 _EMERGING = Term(
     term_id="emerging_artist",
-    display="emerging artists",
-    clauses=(
-        "This cycle the museum acquires only works by emerging artists.",
-        "New acquisitions this cycle are limited to works by emerging artists.",
-    ),
+    display="emerging artist",
+    requirement="is by an emerging artist",
     teams=("curatorial", "development", "registrar"),
     readings=(
         Reading(
@@ -107,10 +101,7 @@ _EMERGING = Term(
 _EXHIBITION_READY = Term(
     term_id="exhibition_ready",
     display="exhibition-ready",
-    clauses=(
-        "This cycle the museum acquires only works that are exhibition-ready.",
-        "New acquisitions this cycle are limited to exhibition-ready works.",
-    ),
+    requirement="is exhibition-ready",
     teams=("curatorial", "conservation", "registrar"),
     readings=(
         Reading(
@@ -143,10 +134,7 @@ _EXHIBITION_READY = Term(
 _PROVENANCE = Term(
     term_id="provenance_verified",
     display="verified provenance",
-    clauses=(
-        "This cycle the museum acquires only works with verified provenance.",
-        "New acquisitions this cycle are limited to works whose provenance is verified.",
-    ),
+    requirement="has verified provenance",
     teams=("registrar", "curatorial", "development"),
     readings=(
         Reading(
@@ -179,10 +167,7 @@ _PROVENANCE = Term(
 _UNRESTRICTED = Term(
     term_id="unrestricted_work",
     display="unrestricted",
-    clauses=(
-        "This cycle the museum acquires only unrestricted works.",
-        "New acquisitions this cycle are limited to works that come unrestricted.",
-    ),
+    requirement="comes unrestricted",
     teams=("development", "registrar", "curatorial"),
     readings=(
         Reading(
@@ -218,6 +203,10 @@ MUSEUM = Domain(
     items="works",
     selected="acquired",
     id_prefix="W",
+    clauses=(
+        "This cycle the museum acquires a work only if it {requirements}.",
+        "A work may be acquired this cycle only if it {requirements}.",
+    ),
     fields=(
         FieldSpec("medium", "medium"),
         FieldSpec("source", "source"),
@@ -235,7 +224,7 @@ MUSEUM = Domain(
         FieldSpec("donor_terms", "donor terms"),
     ),
     terms=(_REGIONAL, _EMERGING, _EXHIBITION_READY, _PROVENANCE, _UNRESTRICTED),
-    limits=(
+    capacities=(
         LimitSpec(
             limit_id="lab_hours",
             kind="sum",
@@ -249,12 +238,26 @@ MUSEUM = Domain(
             field="value_k",
             scope=Cond("source", "eq", "purchase"),
         ),
-        LimitSpec(limit_id="storage", kind="count", text="Storage has room for at most {cap} new works."),
+        LimitSpec(limit_id="storage", kind="count", text="Storage has room for {cap} new works."),
+    ),
+    commitments=(
         LimitSpec(
             limit_id="donor_relations",
             kind="declined",
-            text="At most {cap} gifts from donors who live in the region may be turned away this cycle.",
+            text="No more than {cap} of the gifts from donors who live in the region may go unacquired this cycle.",
             scope=Cond("donor_in_region", "eq", True),
+        ),
+        LimitSpec(
+            limit_id="study_room",
+            kind="floor",
+            text="At least {cap} of the works acquired must be photographs or works on paper, for the new study room.",
+            scope=Cond("medium", "in", ("photograph", "work on paper")),
+        ),
+        LimitSpec(
+            limit_id="large_format",
+            kind="ceiling",
+            text="No more than {cap} of the works acquired may be sculptures or videos, which need the large bays.",
+            scope=Cond("medium", "in", ("sculpture", "video")),
         ),
     ),
     guards=(

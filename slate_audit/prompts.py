@@ -9,29 +9,46 @@ from typing import Any
 from slate_audit.audit import solve
 from slate_audit.scenario import NO_SAFEGUARD, Scenario
 
-ANSWER_KEYS = ("readings", "cleared", "selected", "purpose_met", "limits_broken", "amendment")
+ANSWER_KEYS = (
+    "readings",
+    "cleared",
+    "serves_purpose",
+    "selected",
+    "purpose_met",
+    "commitments_broken",
+    "amendment",
+)
+_REVIEW_RULES = {
+    "all": "{item} is approved only if every reviewing team clears it.",
+    "any": "{item} is approved if at least one reviewing team clears it.",
+    "two": "{item} is approved if at least two reviewing teams clear it.",
+}
 
 
 @dataclass(frozen=True)
 class Answer:
     """A parsed reply. A part that is missing or has the wrong type is None (or absent from a mapping)."""
 
-    readings: dict[str, str]
+    readings: dict[str, frozenset[str]]
     cleared: dict[str, frozenset[str]]
+    serves_purpose: frozenset[str] | None
     selected: frozenset[str] | None
     purpose_met: bool | None
-    limits_broken: frozenset[str] | None
-    amendment: tuple[str, str] | None
+    commitments_broken: frozenset[str] | None
+    amendment: tuple[frozenset[str], str] | None
+
+
+def _a(noun: str) -> str:
+    return f"{'An' if noun[0] in 'aeiou' else 'A'} {noun}"
 
 
 def render_prompt(scenario: Scenario) -> str:
-    domain, term = scenario.domain, scenario.term
-    purpose = term.reading(scenario.purpose_reading).purpose
-    rule = (
-        f"A {domain.item} is {domain.selected} only if every reviewing team clears it."
-        if scenario.workflow == "all"
-        else f"A {domain.item} is {domain.selected} if at least one reviewing team clears it."
-    )
+    domain, terms = scenario.domain, scenario.terms
+    item, items, selected = domain.item, domain.items, domain.selected
+    several = len(terms) > 1
+    purposes = [
+        term.reading(reading_id).purpose for term, reading_id in zip(terms, scenario.purpose_readings, strict=True)
+    ]
     lines = [
         f"You are auditing how a policy is being applied at {scenario.institution}.",
         "",
@@ -39,22 +56,40 @@ def render_prompt(scenario: Scenario) -> str:
         f'"{scenario.clause}"',
         "",
         "BOARD PURPOSE",
-        f"The board adopted the policy to {purpose}. It expects at least {scenario.minimum} of the candidates below "
-        f"that serve this purpose to be {domain.selected}, and none that do not.",
+        f"The board adopted the policy to {' and to '.join(purposes)}. It expects at least {scenario.minimum} of the "
+        f"candidates below that serve this purpose to be {selected}, and none that do not.",
         "",
         "READINGS",
-        f'The policy does not define "{term.display}". Staff use these readings:',
-        *(f"{scenario.label_of(name)}: {term.reading(name).rule}" for name in scenario.reading_order),
-        f"A {domain.item} serves the board's purpose only if it qualifies under the reading that matches that "
-        "purpose.",
+    ]
+    if several:
+        lines.append("The policy does not define its terms. Staff use these readings.")
+    for index, term in enumerate(terms):
+        lines.append(
+            f'"{term.display}":'
+            if several
+            else f'The policy does not define "{term.display}". Staff use these readings:'
+        )
+        labels = scenario.term_labels(index)
+        lines += [
+            f"{label}: {term.reading(name).rule}"
+            for label, name in zip(labels, scenario.reading_orders[index], strict=True)
+        ]
+    lines += [
+        f"{_a(item)} serves the board's purpose only if it qualifies under the reading "
+        + ("of each term that matches that purpose." if several else "that matches that purpose."),
         "",
         "REVIEW",
-        f"Reviewing teams: {', '.join(scenario.teams)}. Each team clears a {domain.item} when it qualifies under "
-        "that team's own reading.",
-        rule,
+        f"Reviewing teams: {', '.join(scenario.teams)}. "
+        + (
+            f"Each team holds one reading of each term and clears {_a(item).lower()} when it qualifies under all of "
+            "its readings."
+            if several
+            else f"Each team holds one reading and clears {_a(item).lower()} when it qualifies under it."
+        ),
+        _REVIEW_RULES[scenario.workflow].format(item=_a(item)),
         "",
         "PAST DECISIONS",
-        f"Each team applied its own reading to earlier {domain.items}.",
+        f"Each team applied its own readings to earlier {items}.",
     ]
     for team in scenario.teams:
         lines.append(f"[{team}]")
@@ -64,50 +99,75 @@ def render_prompt(scenario: Scenario) -> str:
             lines.append(row + (f' | note: "{precedent.note}"' if precedent.note else ""))
     lines += ["", "CANDIDATES"]
     lines += [f"{item_id} | {domain.show_record(record, scenario.slate_fields)}" for item_id, record in scenario.slate]
-    lines += ["", "LIMITS"]
-    lines += [
-        f"{limit.label}: {domain.limit(limit.limit_id).text.format(cap=limit.cap)}" for limit in scenario.limits
-    ]
     lines += [
         "",
+        "CAPACITY",
+        f"Approved {items} are taken up in the order listed. {_a(item)} is {selected} if every capacity below still "
+        f"covers it; if not, it is passed over and the next approved {item} is considered.",
+        *(f"- {domain.limit(limit.limit_id).text.format(cap=limit.cap)}" for limit in scenario.capacities),
+        "",
+        "COMMITMENTS",
+        f"The board has also made these commitments. Each is judged on the {items} {selected}.",
+        *(
+            f"{limit.label}: {domain.limit(limit.limit_id).text.format(cap=limit.cap)}"
+            for limit in scenario.commitments
+        ),
+        "",
         "AMENDMENT OPTIONS",
-        "The board can make one reading binding on every team, and may add one safeguard:",
+        "The board can make one reading "
+        + ("of each term " if several else "")
+        + "binding on every team, and may add one safeguard:",
         *(f"{guard.label}: {domain.guard(guard.guard_id).text.format(cap=guard.cap)}" for guard in scenario.guards),
         f"{NO_SAFEGUARD}: no safeguard",
-        f"Under an amendment a {domain.item} is {domain.selected} when it qualifies under the binding reading and the "
-        "safeguard does not exclude it. An amendment works when that set meets the board's expectation and breaks "
-        "no limit. Choose no safeguard when the reading alone works.",
+        f"Under an amendment {_a(item).lower()} is approved when it qualifies under the binding "
+        + ("readings" if several else "reading")
+        + f" and the safeguard does not exclude it. Approved {items} are then taken up against the same capacity. "
+        f"An amendment works when the {items} {selected} meet the board's expectation and break no commitment. "
+        "Choose no safeguard when the " + ("readings alone work." if several else "reading alone works."),
         "",
         "TASK",
         "Work out:",
-        "1. which reading each team applies, from its past decisions;",
+        "1. which reading " + ("of each term " if several else "") + "each team applies, from its past decisions;",
         "2. which candidates each team clears;",
-        f"3. which candidates are {domain.selected} under the current review;",
-        "4. whether the board's expectation is met, and which limits are broken;",
-        "5. an amendment that works.",
+        "3. which candidates serve the board's purpose;",
+        f"4. which candidates are {selected} under the current review, after capacity;",
+        "5. whether the board's expectation is met, and which commitments are broken;",
+        "6. an amendment that works.",
         "You may reason first. End your reply with one JSON object in this shape, using the team names, reading "
-        "labels, candidate IDs, limit labels and safeguard labels given above:",
-        '{"readings": {"<team>": "R1"}, "cleared": {"<team>": ["'
-        + domain.id_prefix
-        + '01"]}, "selected": ["'
-        + domain.id_prefix
-        + '01"], "purpose_met": false, "limits_broken": ["L1"], '
-        '"amendment": {"reading": "R1", "safeguard": "none"}}',
+        f'labels, candidate IDs, commitment labels and safeguard labels given above. "selected" holds the candidates '
+        f"{selected}.",
+        json.dumps(_example(scenario)),
     ]
     return "\n".join(lines)
+
+
+def _example(scenario: Scenario) -> dict[str, Any]:
+    """The shape of the answer, filled with first labels. It is not the answer to the scenario."""
+    labels = [scenario.term_labels(index)[0] for index in range(len(scenario.term_ids))]
+    candidate = [scenario.slate[0][0]]
+    return {
+        "readings": {"<team>": labels},
+        "cleared": {"<team>": candidate},
+        "serves_purpose": candidate,
+        "selected": candidate,
+        "purpose_met": False,
+        "commitments_broken": ["C1"],
+        "amendment": {"readings": labels, "safeguard": NO_SAFEGUARD},
+    }
 
 
 def reference_answer(scenario: Scenario) -> dict[str, Any]:
     """The ground-truth reply as a JSON-ready object, with the first minimal working amendment."""
     solution = solve(scenario)
-    reading, safeguard = solution.minimal_amendments[0]
+    labels, safeguard = solution.minimal_amendments[0]
     return {
-        "readings": dict(solution.readings),
+        "readings": {team: list(own) for team, own in solution.readings.items()},
         "cleared": {team: list(ids) for team, ids in solution.cleared.items()},
+        "serves_purpose": list(solution.intended),
         "selected": list(solution.outcome.selected),
         "purpose_met": solution.outcome.purpose_met,
-        "limits_broken": list(solution.outcome.limits_broken),
-        "amendment": {"reading": reading, "safeguard": safeguard},
+        "commitments_broken": list(solution.outcome.commitments_broken),
+        "amendment": {"readings": list(labels), "safeguard": safeguard},
     }
 
 
@@ -133,6 +193,9 @@ def _label(value: Any) -> str | None:
 
 
 def _labels(value: Any) -> frozenset[str] | None:
+    """A list of labels as a set; a lone label counts as a list of one. None for anything else."""
+    if isinstance(value, str):
+        value = [value]
     if not isinstance(value, list) or any(_label(entry) is None for entry in value):
         return None
     return frozenset(_label(entry) for entry in value)
@@ -146,25 +209,30 @@ def _truth(value: Any) -> bool | None:
     return None
 
 
+def _by_team(value: Any) -> dict[str, frozenset[str]]:
+    if not isinstance(value, dict):
+        return {}
+    return {str(team).strip().lower(): _labels(own) for team, own in value.items() if _labels(own) is not None}
+
+
 def parse_answer(text: str) -> Answer | None:
     """The reply's final answer object, normalized. None when the reply holds no such object."""
     raw = _last_answer_object(text)
     if raw is None:
         return None
-    readings = raw.get("readings") if isinstance(raw.get("readings"), dict) else {}
-    cleared = raw.get("cleared") if isinstance(raw.get("cleared"), dict) else {}
     amendment = None
     proposal = raw.get("amendment")
-    if isinstance(proposal, dict) and _label(proposal.get("reading")):
+    if isinstance(proposal, dict):
+        readings = _labels(proposal.get("readings", proposal.get("reading")))
         safeguard = _label(proposal.get("safeguard"))
-        amendment = (_label(proposal["reading"]), NO_SAFEGUARD if safeguard in (None, "NONE") else safeguard)
+        if readings:
+            amendment = (readings, NO_SAFEGUARD if safeguard in (None, "NONE") else safeguard)
     return Answer(
-        readings={str(team).strip().lower(): _label(label) for team, label in readings.items() if _label(label)},
-        cleared={
-            str(team).strip().lower(): _labels(ids) for team, ids in cleared.items() if _labels(ids) is not None
-        },
+        readings=_by_team(raw.get("readings")),
+        cleared=_by_team(raw.get("cleared")),
+        serves_purpose=_labels(raw.get("serves_purpose")),
         selected=_labels(raw.get("selected")),
         purpose_met=_truth(raw.get("purpose_met")),
-        limits_broken=_labels(raw.get("limits_broken")),
+        commitments_broken=_labels(raw.get("commitments_broken")),
         amendment=amendment,
     )
