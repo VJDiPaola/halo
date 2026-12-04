@@ -1,0 +1,19 @@
+{
+  "model": "ministral-14b-2512",
+  "split": "val",
+  "offset": 0,
+  "count": 60,
+  "temperature": 0.0,
+  "errors": 0,
+  "parsed": 56,
+  "truncated": 5,
+  "score": 0.6395873316498316,
+  "parts": {
+    "readings": 0.7694444444444445,
+    "cleared": 0.8158186026936027,
+    "selected": 0.7585648148148147,
+    "outcome": 0.36666666666666664,
+    "amendment": 0.5416666666666666
+  },
+  "completion_tokens_mean": 3575.95
+}

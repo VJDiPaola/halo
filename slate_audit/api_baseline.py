@@ -67,6 +67,25 @@ def _complete(url: str, key: str, body: dict[str, Any], attempts: int = 4) -> di
     raise error
 
 
+def _chunk_text(chunk: Any) -> str:
+    """The text of one content chunk; a thinking chunk nests its own chunk list under `thinking`."""
+    if isinstance(chunk, str):
+        return chunk
+    inner = chunk.get("thinking") if chunk.get("type") == "thinking" else chunk.get("text", "")
+    return "".join(map(_chunk_text, inner)) if isinstance(inner, list) else str(inner or "")
+
+
+def _split_content(message: dict[str, Any]) -> tuple[str, str]:
+    """(reply, reasoning) of a message whose content is a string (OpenRouter) or a chunk list (Mistral)."""
+    content = message.get("content") or ""
+    reasoning = message.get("reasoning") or message.get("reasoning_content") or ""
+    if isinstance(content, str):
+        return content, reasoning
+    thinking = [chunk for chunk in content if isinstance(chunk, dict) and chunk.get("type") == "thinking"]
+    answer = [chunk for chunk in content if chunk not in thinking]
+    return "".join(map(_chunk_text, answer)), reasoning or "".join(map(_chunk_text, thinking))
+
+
 def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str, Any]:
     body = {
         "model": args.model,
@@ -82,14 +101,14 @@ def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str
     except Exception as error:  # noqa: BLE001 - one failed request is recorded and scored 0, not fatal to the run
         return {"scenario_id": scenario.scenario_id, "error": repr(error), "reply": "", "score": 0.0, "parsed": False}
     message = payload["choices"][0]["message"]
-    reply = message.get("content") or ""
+    reply, reasoning = _split_content(message)
     score = score_text(scenario, reply)
     return {
         "scenario_id": scenario.scenario_id,
         "term_id": scenario.term_id,
         "domain_id": scenario.domain_id,
         "reply": reply,
-        "reasoning": message.get("reasoning") or "",
+        "reasoning": reasoning,
         "finish_reason": payload["choices"][0].get("finish_reason"),
         "usage": payload.get("usage", {}),
         "provider": payload.get("provider"),

@@ -1,0 +1,19 @@
+{
+  "model": "mistral-small-2603",
+  "split": "val",
+  "offset": 0,
+  "count": 60,
+  "temperature": 0.0,
+  "errors": 0,
+  "parsed": 60,
+  "truncated": 0,
+  "score": 0.7462681878306878,
+  "parts": {
+    "readings": 0.8583333333333333,
+    "cleared": 0.9080423280423281,
+    "selected": 0.8727314814814815,
+    "outcome": 0.55,
+    "amendment": 0.6083333333333333
+  },
+  "completion_tokens_mean": 2425.0333333333333
+}
