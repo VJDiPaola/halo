@@ -1,0 +1,62 @@
+# GPT-OSS 20B SFT recipe for Slate Audit (policy ontology drift and unintended consequences).
+# Launch on one 8x B200 node inside the Halo Blackwell image:
+#   torchrun --nproc_per_node=8 scripts/training/sft.py slate_audit/configs/gptoss_20b_sft.yaml
+
+model_name_or_path: unsloth/gpt-oss-20b-BF16
+attn_implementation: flash_attention_4
+reset_sinks: false
+moe_balancing: none
+
+dataset: VDiPaola/slate-audit-sft
+conversation_field: messages
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+assistant_message_template: <|start|>assistant
+train_on_completions_only: true
+remove_unused_columns: false
+
+expert_parallel_size: 8
+ep_scope: node
+ep_lazy_loading: true
+use_grouped_gemm: true
+save_sharded_ep: false
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+merge_expert_lora_on_save: true
+
+packing: true
+max_length: 8192
+gradient_checkpointing: false
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 2
+num_train_epochs: 2.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+weight_decay: 0.01
+seed: 42
+data_seed: 42
+
+output_dir: /tmp/slate_audit_checkpoints/gptoss-20b-sft
+save_strategy: steps
+save_steps: 100
+save_total_limit: 2
+save_only_model: true
+eval_strategy: steps
+eval_steps: 50
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 2

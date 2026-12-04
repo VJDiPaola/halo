@@ -7,7 +7,7 @@ from itertools import product
 import pytest
 
 from slate_audit import audit
-from slate_audit.generator import SEEDS_PER_SPLIT, SPLITS, generate
+from slate_audit.generator import SEEDS_PER_SPLIT, generate
 from slate_audit.prompts import render_prompt
 from slate_audit.scenario import Scenario
 

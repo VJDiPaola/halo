@@ -14,7 +14,7 @@ def test_resolver_invariants(scenarios, solutions):
             for capacity in scenario.capacities:
                 spec = scenario.domain.limit(capacity.limit_id)
                 assert audit.measure(spec, scenario.slate, selected) <= capacity.cap
-            assert 1 <= len(solution.working_amendments)
+            assert len(solution.working_amendments) >= 1
             assert all(amendment in solution.working_amendments for amendment in solution.minimal_amendments)
             assert solution.outcome.purpose_met == (
                 selected <= frozenset(solution.intended) and len(selected) >= scenario.minimum
