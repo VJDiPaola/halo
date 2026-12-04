@@ -74,6 +74,7 @@ def _run_one(scenario: Scenario, args: argparse.Namespace, key: str) -> dict[str
         "temperature": args.temperature,
         "max_tokens": args.max_tokens,
         args.seed_field: args.seed,
+        **json.loads(args.extra_body),
     }
     started = time.time()
     try:
@@ -112,6 +113,8 @@ def main() -> None:
     parser.add_argument("--max_tokens", type=int, default=8000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--seed_field", default="seed", help="the request field for the seed; Mistral: random_seed")
+    parser.add_argument("--extra_body", default="{}", help="JSON object merged into every request body")
+    parser.add_argument("--tag", default="", help="suffix for the output file names, to keep runs apart")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
@@ -121,7 +124,7 @@ def main() -> None:
         rows = list(pool.map(lambda scenario: _run_one(scenario, args, key), scenarios))
 
     args.out.mkdir(parents=True, exist_ok=True)
-    stem = f"{args.model.replace('/', '__')}-{args.split}-{args.offset}-{args.count}"
+    stem = f"{args.model.replace('/', '__')}-{args.split}-{args.offset}-{args.count}{args.tag}"
     with (args.out / f"{stem}.jsonl").open("w", encoding="utf-8") as handle:
         handle.writelines(json.dumps(row) + "\n" for row in rows)
 

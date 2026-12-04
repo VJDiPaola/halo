@@ -1,0 +1,19 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "split": "val",
+  "offset": 0,
+  "count": 60,
+  "temperature": 0.0,
+  "errors": 0,
+  "parsed": 60,
+  "truncated": 0,
+  "score": 0.7666887125220458,
+  "parts": {
+    "readings": 0.9277777777777778,
+    "cleared": 0.9295149911816578,
+    "selected": 0.9098677248677248,
+    "outcome": 0.6166666666666667,
+    "amendment": 0.5416666666666666
+  },
+  "completion_tokens_mean": 1240.6833333333334
+}
