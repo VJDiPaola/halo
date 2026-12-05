@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import operator
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -46,6 +48,31 @@ def test_derivations_score_one_and_leak_no_internal_ids(scenarios):
             assert score.total == pytest.approx(1.0)
             assert score.parts == dict.fromkeys(WEIGHTS, 1.0)
             assert render_derivation(scenario) == derived.thinking
+
+
+def test_derivation_verdicts_follow_from_the_values_they_quote(scenarios):
+    """Every numeric check a derivation writes is redone from its own text: the threshold its Step 1 gives a
+    reading against the value each row quotes for it. A wrong operator, threshold or value would train."""
+    compare = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
+    checked = 0
+    for split_scenarios in scenarios.values():
+        for scenario in split_scenarios:
+            thinking = derive_audit(scenario).thinking
+            legend = {
+                label: (compare[op], int(threshold))
+                for label, op, threshold in re.findall(
+                    r"^- ([ABC]\d): .*? (>=|<=|>|<) \D{0,2}(\d+)\D{0,3}$", thinking, flags=re.MULTILINE
+                )
+            }
+            for label, verdict, value in re.findall(r"([ABC]\d) (yes|no) \(\D{0,2}(\d+)\D{0,3}\)", thinking):
+                if label in legend:
+                    holds, threshold = legend[label]
+                    assert (verdict == "yes") == holds(int(value), threshold), (scenario.scenario_id, label, value)
+                    checked += 1
+            row_start = re.compile(r"- (P\d+ (cleared|declined)|[A-Z]\d\d): ")
+            rows = [line for line in thinking.splitlines() if row_start.match(line)]
+            assert len(rows) == len(scenario.slate) + sum(len(own) for own in scenario.precedents.values())
+    assert checked > 500
 
 
 def test_sft_rows_render_under_gpt_oss_harmony_template(scenarios):

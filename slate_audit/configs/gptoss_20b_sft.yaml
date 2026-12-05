@@ -43,7 +43,7 @@ merge_expert_lora_on_save: true          # every checkpoint is a merged model th
 
 # --- Rows ---
 packing: true
-max_length: 8192
+max_length: 12288                        # the longest rows run past 9k tokens, and a row over the cap is dropped
 gradient_checkpointing: false
 
 # --- Training ---

@@ -1,4 +1,9 @@
-"""Deterministic worked derivations in the analysis channel for policy-audit scenarios."""
+"""Deterministic worked derivations in the analysis channel for policy-audit scenarios.
+
+Each line is one lookup or one comparison on a value the prompt shows: every reading is first written as a
+check on a field, every past decision and candidate is then run through every check with the value it read,
+and the later steps only collect those verdicts.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +13,7 @@ from typing import Any
 
 from slate_audit.audit import (
     REQUIRED_CLEARANCES,
+    Outcome,
     Solution,
     amended_outcome,
     cleared_ids,
@@ -16,7 +22,11 @@ from slate_audit.audit import (
     qualifies,
     solve,
 )
-from slate_audit.scenario import NO_SAFEGUARD, Scenario
+from slate_audit.domain import FieldSpec
+from slate_audit.predicates import AllOf, Predicate, Record
+from slate_audit.scenario import NO_SAFEGUARD, Limit, Scenario
+
+_OPS = {"ge": ">=", "le": "<=", "gt": ">", "lt": "<", "eq": "=", "ne": "is not"}
 
 
 @dataclass(frozen=True)
@@ -31,11 +41,51 @@ def _fmt_ids(ids: tuple[str, ...] | list[str]) -> str:
     return ", ".join(ids) if ids else "none"
 
 
-def _step_purpose(scenario: Scenario) -> list[str]:
+def _field(scenario: Scenario, name: str) -> FieldSpec:
+    return next(spec for spec in scenario.domain.fields if spec.name == name)
+
+
+def _check_text(scenario: Scenario, test: Predicate) -> str:
+    """A reading's test as the prompt's own field labels and values: `clients who are residents >= 60%`."""
+    parts = []
+    for cond in test.parts if isinstance(test, AllOf) else (test,):
+        spec = _field(scenario, cond.field)
+        if cond.op == "in":
+            parts.append(f"{spec.label} is one of: {', '.join(cond.value)}")
+        else:
+            parts.append(f"{spec.label} {_OPS[cond.op]} {spec.show(cond.value)}")
+    return " and ".join(parts)
+
+
+def _values_read(scenario: Scenario, test: Predicate, record: Record, shown: tuple[str, ...]) -> str:
+    """The values a test reads off a record, as the prompt shows them; labelled when the test reads several."""
+    names = test.fields()
+    if any(name not in shown for name in names):
+        raise RuntimeError(f"a reading of {scenario.scenario_id} tests a field its prompt does not show: {names}")
+    if len(names) == 1:
+        return _field(scenario, names[0]).show(record[names[0]])
+    return ", ".join(f"{_field(scenario, name).label} {_field(scenario, name).show(record[name])}" for name in names)
+
+
+def _verdicts(scenario: Scenario, record: Record, shown: tuple[str, ...]) -> str:
+    """Every reading of every term run on one record: `A1 yes (85%), A2 no (no), B1 yes (3)`."""
+    cells = []
+    for index, term in enumerate(scenario.terms):
+        for label, reading_id in zip(scenario.term_labels(index), scenario.reading_orders[index], strict=True):
+            test = term.reading(reading_id).test
+            verdict = "yes" if test.holds(record) else "no"
+            cells.append(f"{label} {verdict} ({_values_read(scenario, test, record, shown)})")
+    return ", ".join(cells)
+
+
+def _step_readings(scenario: Scenario) -> list[str]:
+    lines = ["Step 1 - Readings as checks, and the board's purpose:"]
+    for index, term in enumerate(scenario.terms):
+        for label, reading_id in zip(scenario.term_labels(index), scenario.reading_orders[index], strict=True):
+            lines.append(f"- {label}: {_check_text(scenario, term.reading(reading_id).test)}")
     purpose_labels = scenario.labels_of(scenario.purpose_readings)
-    lines = ["Step 1 - Board purpose readings:"]
     for index, (term, reading_id) in enumerate(zip(scenario.terms, scenario.purpose_readings, strict=True)):
-        lines.append(f'- "{term.display}": "{term.reading(reading_id).purpose}" -> {purpose_labels[index]}')
+        lines.append(f'- purpose, "{term.display}": "{term.reading(reading_id).purpose}" -> {purpose_labels[index]}')
     lines.append(f"Purpose readings: {', '.join(purpose_labels)}.")
     return lines
 
@@ -46,6 +96,12 @@ def _step_team_readings(scenario: Scenario, solution: Solution) -> list[str]:
         precedents = scenario.precedents[team]
         cleared = [row for row in precedents if row.cleared]
         declined = [row for row in precedents if not row.cleared]
+        lines.append(f"[{team}]")
+        for row in precedents:
+            decision = "cleared" if row.cleared else "declined"
+            lines.append(
+                f"- {row.item_id} {decision}: {_verdicts(scenario, row.record, scenario.precedent_fields)}"
+            )
         surviving: list[list[str]] = []
         notes: list[str] = []
         for index, term in enumerate(scenario.terms):
@@ -62,15 +118,13 @@ def _step_team_readings(scenario: Scenario, solution: Solution) -> list[str]:
             drop_note = f" (drop {', '.join(dropped)})" if dropped else ""
             notes.append(f"{{{', '.join(kept)}}}{drop_note}")
         cleared_ids_str = _fmt_ids([row.item_id for row in cleared])
-        lines.append(f"- [{team}] cleared [{cleared_ids_str}]: {'; '.join(notes)}.")
+        lines.append(f"  cleared [{cleared_ids_str}] keep {'; '.join(notes)}.")
         candidates = list(product(*surviving))
         for row in declined:
             if len(candidates) <= 1:
                 break
             eliminated = [
-                combo
-                for combo in candidates
-                if qualifies(scenario, scenario.readings_of(combo) or (), row.record)
+                combo for combo in candidates if qualifies(scenario, scenario.readings_of(combo) or (), row.record)
             ]
             if eliminated:
                 candidates = [combo for combo in candidates if combo not in eliminated]
@@ -83,138 +137,199 @@ def _step_team_readings(scenario: Scenario, solution: Solution) -> list[str]:
 
 
 def _step_candidates(scenario: Scenario, solution: Solution) -> list[str]:
-    lines = ["", "Step 3 - Candidate qualifications and review:"]
-    for index, term in enumerate(scenario.terms):
-        for label, reading_id in zip(scenario.term_labels(index), scenario.reading_orders[index], strict=True):
-            test = term.reading(reading_id).test
-            ids = [item_id for item_id, record in scenario.slate if test.holds(record)]
-            lines.append(f"- {label}: {_fmt_ids(ids)}")
+    needed = REQUIRED_CLEARANCES.get(scenario.workflow, len(scenario.teams))
+    lines = ["", f"Step 3 - Candidates (approved when >= {needed} of {len(scenario.teams)} teams clear):"]
+    cleared = {team: frozenset(ids) for team, ids in solution.cleared.items()}
+    intended = frozenset(solution.intended)
+    approved = frozenset(solution.outcome.approved)
+    for item_id, record in scenario.slate:
+        teams = ", ".join(f"{team} {'yes' if item_id in cleared[team] else 'no'}" for team in scenario.teams)
+        lines.append(
+            f"- {item_id}: {_verdicts(scenario, record, scenario.slate_fields)} => {teams}; "
+            f"purpose {'yes' if item_id in intended else 'no'}; "
+            f"{'approved' if item_id in approved else 'not approved'}"
+        )
     for team in scenario.teams:
         joined = " & ".join(solution.readings[team])
         lines.append(f"- cleared[{team}] ({joined}): {_fmt_ids(solution.cleared[team])}")
     purpose_labels = scenario.labels_of(scenario.purpose_readings)
     lines.append(f"- serves_purpose ({' & '.join(purpose_labels)}): {_fmt_ids(solution.intended)}")
-    needed = REQUIRED_CLEARANCES.get(scenario.workflow, len(scenario.teams))
-    lines.append(f"- approved (>= {needed} of {len(scenario.teams)} teams): {_fmt_ids(solution.outcome.approved)}")
+    lines.append(f"- approved: {_fmt_ids(solution.outcome.approved)}")
     return lines
+
+
+def _scope_words(scope: Predicate | None, record: Record) -> list[str]:
+    """The text values a scope reads off a record, such as its source or its medium."""
+    return [record[name] for name in (scope.fields() if scope else ()) if isinstance(record[name], str)]
 
 
 def _capacity_label(scenario: Scenario, limit_id: str) -> str:
     spec = scenario.domain.limit(limit_id)
     if spec.field is None:
         return "count"
-    return next(field.label for field in scenario.domain.fields if field.name == spec.field)
+    return _field(scenario, spec.field).label
 
 
-def _step_allocation(scenario: Scenario, solution: Solution) -> list[str]:
+def _walk(scenario: Scenario, approved: tuple[str, ...], stop_at: frozenset[str] = frozenset()) -> list[str]:
+    """One entry per approved candidate, in slate order, as capacity takes it up or passes it over. The walk
+    ends at the first selected candidate in `stop_at`."""
     specs = [scenario.domain.limit(cap.limit_id) for cap in scenario.capacities]
+    names = [_capacity_label(scenario, cap.limit_id) for cap in scenario.capacities]
     remaining = [cap.cap for cap in scenario.capacities]
-    cap_names = [_capacity_label(scenario, cap.limit_id) for cap in scenario.capacities]
-    start = ", ".join(f"{name}={left}" for name, left in zip(cap_names, remaining, strict=True))
-    lines = ["", f"Step 4 - Ordered capacity allocation (start: {start}):"]
     records = dict(scenario.slate)
-    for item_id in solution.outcome.approved:
+    entries = []
+    for item_id in approved:
         costs = [spec.cost(records[item_id]) for spec in specs]
-        cost_str = ", ".join(f"{name}={cost}" for name, cost in zip(cap_names, costs, strict=True))
         over = next(
             (
-                f"{name} {cost}>{left}"
-                for name, cost, left in zip(cap_names, costs, remaining, strict=True)
+                f"{name} {cost} > {left}"
+                for name, cost, left in zip(names, costs, remaining, strict=True)
                 if cost > left
             ),
             None,
         )
-        if over is None:
-            remaining = [left - cost for cost, left in zip(costs, remaining, strict=True)]
-            rem_str = ", ".join(f"{name}={left}" for name, left in zip(cap_names, remaining, strict=True))
-            lines.append(f"- {item_id} (cost {cost_str}): selected -> remaining {rem_str}")
-        else:
-            lines.append(f"- {item_id} (cost {cost_str}): skipped ({over})")
+        if over is not None:
+            entries.append(f"{item_id} skipped ({over})")
+            continue
+        remaining = [left - cost for cost, left in zip(costs, remaining, strict=True)]
+        # A capacity that covers only some candidates draws nothing for the others; the entry says which kind it is.
+        outside = [
+            f" ({', '.join(_scope_words(spec.scope, records[item_id]))})"
+            if not spec.covers(records[item_id]) and _scope_words(spec.scope, records[item_id])
+            else ""
+            for spec in specs
+        ]
+        cost_str = ", ".join(
+            f"{name} {cost}{note}" for name, cost, note in zip(names, costs, outside, strict=True)
+        )
+        left_str = ", ".join(f"{name}={left}" for name, left in zip(names, remaining, strict=True))
+        entries.append(f"{item_id} ({cost_str}) -> {left_str}")
+        if item_id in stop_at:
+            break
+    return entries
+
+
+def _capacity_start(scenario: Scenario) -> str:
+    return ", ".join(f"{_capacity_label(scenario, cap.limit_id)}={cap.cap}" for cap in scenario.capacities)
+
+
+def _step_allocation(scenario: Scenario, solution: Solution) -> list[str]:
+    lines = ["", f"Step 4 - Ordered capacity allocation (start: {_capacity_start(scenario)}):"]
+    lines += [f"- {entry}" for entry in _walk(scenario, solution.outcome.approved)]
     if not solution.outcome.approved:
         lines.append("- No approved candidates.")
     lines.append(f"Selected: {_fmt_ids(solution.outcome.selected)}.")
     return lines
 
 
-def _step_outcome(scenario: Scenario, solution: Solution) -> list[str]:
-    selected = solution.outcome.selected
-    selected_set = frozenset(selected)
-    intended_set = frozenset(solution.intended)
-    off_purpose = [item_id for item_id in selected if item_id not in intended_set]
-    lines = ["", "Step 5 - Board expectation and commitments:"]
+def _expectation(scenario: Scenario, solution: Solution, selected: tuple[str, ...]) -> str:
+    intended = frozenset(solution.intended)
+    off_purpose = [item_id for item_id in selected if item_id not in intended]
     if off_purpose:
-        lines.append(f"- Off-purpose selected: {_fmt_ids(off_purpose)} -> purpose_met = false.")
-    elif len(selected) < scenario.minimum:
-        lines.append(
-            f"- All {len(selected)} selected serve purpose, below minimum {scenario.minimum} -> purpose_met = false."
+        return f"Off-purpose selected: {_fmt_ids(off_purpose)} -> purpose_met = false."
+    if len(selected) < scenario.minimum:
+        return f"All {len(selected)} selected serve purpose, below minimum {scenario.minimum} -> purpose_met = false."
+    return (
+        f"All {len(selected)} selected serve purpose and {len(selected)} >= {scenario.minimum} -> purpose_met = true."
+    )
+
+
+def _commitment(scenario: Scenario, commitment: Limit, selected: tuple[str, ...]) -> str:
+    """One commitment with the candidates it counts, each with the value that puts it in scope."""
+    spec = scenario.domain.limit(commitment.limit_id)
+    chosen = frozenset(selected)
+
+    def tagged(item_id: str, record: Record) -> str:
+        words = _scope_words(spec.scope, record)
+        return f"{item_id} ({', '.join(words)})" if words else item_id
+
+    scoped = [(item_id, record) for item_id, record in scenario.slate if spec.covers(record)]
+    count = measure(spec, scenario.slate, chosen)
+    if spec.kind == "declined":
+        left_out = [item_id for item_id, _ in scoped if item_id not in chosen]
+        counted = (
+            f"in scope: {_fmt_ids([tagged(item_id, record) for item_id, record in scoped])}; "
+            f"not selected: {_fmt_ids(left_out)}"
         )
     else:
-        lines.append(
-            f"- All {len(selected)} selected serve purpose and {len(selected)} >= {scenario.minimum}"
-            " -> purpose_met = true."
-        )
-    for commitment in scenario.commitments:
-        spec = scenario.domain.limit(commitment.limit_id)
-        count = measure(spec, scenario.slate, selected_set)
-        bound = f">= {commitment.cap}" if spec.kind == "floor" else f"<= {commitment.cap}"
-        verdict = "broken" if is_broken(scenario, commitment, selected_set) else "holds"
-        lines.append(f"- {commitment.label}: count={count}, need {bound} -> {verdict}.")
+        inside = [tagged(item_id, record) for item_id, record in scoped if item_id in chosen]
+        counted = f"selected in scope: {_fmt_ids(inside)}"
+    bound = f">= {commitment.cap}" if spec.kind == "floor" else f"<= {commitment.cap}"
+    verdict = "broken" if is_broken(scenario, commitment, chosen) else "holds"
+    return f"{commitment.label}: {counted} -> count={count}, need {bound} -> {verdict}."
+
+
+def _step_outcome(scenario: Scenario, solution: Solution) -> list[str]:
+    selected = solution.outcome.selected
+    lines = ["", "Step 5 - Board expectation and commitments:", f"- {_expectation(scenario, solution, selected)}"]
+    lines += [f"- {_commitment(scenario, commitment, selected)}" for commitment in scenario.commitments]
     lines.append(f"Commitments broken: {_fmt_ids(solution.outcome.commitments_broken)}.")
     return lines
 
 
-def _failure_reason(scenario: Scenario, solution: Solution, labels: tuple[str, ...], safeguard: str) -> str:
-    outcome = amended_outcome(scenario, labels, safeguard)
-    if outcome is None:
-        return "invalid amendment"
-    intended_set = frozenset(solution.intended)
-    reasons: list[str] = []
-    off = [item_id for item_id in outcome.selected if item_id not in intended_set]
-    if off:
-        reasons.append(f"off-purpose {_fmt_ids(off)}")
+def _attempt(
+    scenario: Scenario, solution: Solution, labels: tuple[str, ...], safeguard: str, outcome: Outcome
+) -> list[str]:
+    """One amendment worked through: who is approved, the capacity walk, the expectation and the commitments."""
+    intended = frozenset(solution.intended)
+    base_ids = cleared_ids(scenario, scenario.readings_of(labels) or ())
+    head = f"- ({', '.join(labels)}, {safeguard}): approved ({' & '.join(labels)}) {_fmt_ids(base_ids)}"
+    if safeguard != NO_SAFEGUARD:
+        guard = next(guard for guard in scenario.guards if guard.label == safeguard)
+        spec = scenario.domain.guard(guard.guard_id)
+        shown = _field(scenario, spec.field)
+        dropped = [
+            f"{item_id} ({', '.join([*_scope_words(spec.scope, record), shown.show(record[spec.field])])})"
+            for item_id, record in scenario.slate
+            if item_id in base_ids and spec.drops(record, guard.cap)
+        ]
+        head += f"; {safeguard} drops {_fmt_ids(dropped)} -> {_fmt_ids(outcome.approved)}"
+    lines = [head + "."]
+    off_purpose = [item_id for item_id in outcome.selected if item_id not in intended]
+    if off_purpose:
+        entries = _walk(scenario, outcome.approved, stop_at=frozenset(off_purpose[:1]))
+        lines.append(f"  walk: {'; '.join(entries)}, and {off_purpose[0]} does not serve purpose.")
+        lines.append(f"  -> fails (off-purpose {off_purpose[0]}).")
+        return lines
+    entries = _walk(scenario, outcome.approved)
+    walked = "; ".join(entries) if entries else "nothing approved"
+    lines.append(f"  walk: {walked}. Selected {_fmt_ids(outcome.selected)}.")
+    checks = [_expectation(scenario, solution, outcome.selected)]
+    checks += [_commitment(scenario, commitment, outcome.selected) for commitment in scenario.commitments]
+    lines.append(f"  {' '.join(checks)}")
+    if outcome.works:
+        lines.append("  -> works.")
+        return lines
+    reasons = []
     if len(outcome.selected) < scenario.minimum:
         reasons.append(f"count {len(outcome.selected)} < {scenario.minimum}")
     if outcome.commitments_broken:
         reasons.append(f"breaks {_fmt_ids(outcome.commitments_broken)}")
-    return ", ".join(reasons)
+    lines.append(f"  -> fails ({', '.join(reasons)}).")
+    return lines
 
 
 def _step_amendment(scenario: Scenario, solution: Solution) -> tuple[list[str], tuple[tuple[str, ...], str]]:
-    lines = ["", "Step 6 - Minimal working amendment:"]
+    lines = [
+        "",
+        f"Step 6 - Minimal working amendment (capacity starts again at {_capacity_start(scenario)}):",
+    ]
     purpose_labels = scenario.labels_of(scenario.purpose_readings)
     all_choices = list(product(*(scenario.term_labels(index) for index in range(len(scenario.term_ids)))))
     ordered_choices = [purpose_labels, *(choice for choice in all_choices if choice != purpose_labels)]
     safeguards = (NO_SAFEGUARD, *(guard.label for guard in scenario.guards))
-    guards_by_label = {guard.label: guard for guard in scenario.guards}
 
     for labels in ordered_choices:
-        reading_ids = scenario.readings_of(labels) or ()
-        base_ids = cleared_ids(scenario, reading_ids)
         for safeguard in safeguards:
             outcome = amended_outcome(scenario, labels, safeguard)
             if outcome is None:
                 continue
-            tag = f"({', '.join(labels)}, {safeguard})"
-            drop_note = ""
-            if safeguard != NO_SAFEGUARD:
-                guard = guards_by_label[safeguard]
-                spec = scenario.domain.guard(guard.guard_id)
-                dropped = [
-                    item_id
-                    for item_id, record in scenario.slate
-                    if item_id in base_ids and spec.drops(record, guard.cap)
-                ]
-                drop_note = f" (drops {_fmt_ids(dropped)})"
+            lines += _attempt(scenario, solution, labels, safeguard, outcome)
             if outcome.works:
-                lines.append(
-                    f"- {tag}{drop_note}: approved [{_fmt_ids(outcome.approved)}] -> selected "
-                    f"[{_fmt_ids(outcome.selected)}]; purpose_met=true, commitments_broken=none -> minimal working."
-                )
                 if (labels, safeguard) not in solution.minimal_amendments:
-                    raise RuntimeError(f"amendment {tag} is not minimal in {scenario.scenario_id}")
+                    raise RuntimeError(f"amendment {labels}, {safeguard} is not minimal in {scenario.scenario_id}")
+                lines.append(f"Amendment: {', '.join(labels)} with safeguard {safeguard}.")
                 return lines, (labels, safeguard)
-            reason = _failure_reason(scenario, solution, labels, safeguard)
-            lines.append(f"- {tag}{drop_note}: selected [{_fmt_ids(outcome.selected)}] -> fails ({reason}).")
     raise RuntimeError(f"no working amendment found for {scenario.scenario_id}")
 
 
@@ -223,7 +338,7 @@ def derive_audit(scenario: Scenario) -> DerivedAudit:
     solution = solve(scenario)
     amendment_lines, (amend_labels, safeguard) = _step_amendment(scenario, solution)
     lines = [
-        *_step_purpose(scenario),
+        *_step_readings(scenario),
         *_step_team_readings(scenario, solution),
         *_step_candidates(scenario, solution),
         *_step_allocation(scenario, solution),
