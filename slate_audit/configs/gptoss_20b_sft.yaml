@@ -1,26 +1,33 @@
-# GPT-OSS 20B SFT recipe for Slate Audit (policy ontology drift and unintended consequences).
-# Launch on one 8x B200 node inside the Halo Blackwell image:
-#   torchrun --nproc_per_node=8 scripts/training/sft.py slate_audit/configs/gptoss_20b_sft.yaml
+# GPT-OSS 20B SFT on Slate Audit: LoRA on attention and experts, EP=8 on one 8-GPU Blackwell node.
+# Launch: torchrun --nproc_per_node=8 scripts/training/sft.py slate_audit/configs/gptoss_20b_sft.yaml
+# Rows come from `python -m slate_audit.dataset`; each assistant turn carries its derivation as `thinking`.
 
+# --- Model ---
 model_name_or_path: unsloth/gpt-oss-20b-BF16
-attn_implementation: flash_attention_4
+# The eval generates with the pretrained sinks live, as a served gpt-oss does, so the run keeps them live and frozen.
 reset_sinks: false
-moe_balancing: none
+attn_implementation: flash_attention_4   # carries the live sinks
+moe_balancing: none                      # the router stays frozen under LoRA
 
+# --- Dataset ---
 dataset: VDiPaola/slate-audit-sft
 conversation_field: messages
+# Harmony renders the last turn's `thinking` as its analysis channel. Under the bare role marker the analysis
+# and the final channel train as one span, closed by <|return|>.
 chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
 force_chat_template: true
 assistant_message_template: <|start|>assistant
 train_on_completions_only: true
 remove_unused_columns: false
 
+# --- Parallelism ---
 expert_parallel_size: 8
 ep_scope: node
 ep_lazy_loading: true
 use_grouped_gemm: true
 save_sharded_ep: false
 
+# --- LoRA ---
 use_peft: true
 lora_r: 64
 lora_alpha: 128
@@ -32,12 +39,14 @@ lora_target_modules:
 - o_proj
 - gate_up_proj
 - down_proj
-merge_expert_lora_on_save: true
+merge_expert_lora_on_save: true          # every checkpoint is a merged model that from_pretrained loads
 
+# --- Rows ---
 packing: true
 max_length: 8192
 gradient_checkpointing: false
 
+# --- Training ---
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 2
@@ -49,13 +58,13 @@ weight_decay: 0.01
 seed: 42
 data_seed: 42
 
+# --- Checkpointing & evaluation ---
 output_dir: /tmp/slate_audit_checkpoints/gptoss-20b-sft
-save_strategy: steps
-save_steps: 100
+save_strategy: epoch                     # no script saves after training: the last epoch's save is the result
 save_total_limit: 2
 save_only_model: true
 eval_strategy: steps
-eval_steps: 50
+eval_steps: 25
 logging_steps: 5
 logging_first_step: true
 report_to: none

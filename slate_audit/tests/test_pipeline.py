@@ -14,7 +14,13 @@ from slate_audit import evaluate
 from slate_audit.dataset import build_eval_row, build_sft_row, verify_no_overlap, write_eval_splits, write_sft_splits
 from slate_audit.derivation import derive_audit, render_derivation
 from slate_audit.domains import DOMAINS
-from slate_audit.evaluate import derive_row_seed, load_eval_scenarios, split_harmony_channels
+from slate_audit.evaluate import (
+    derive_row_seed,
+    load_eval_scenarios,
+    parse_args,
+    run_local_shard,
+    split_harmony_channels,
+)
 from slate_audit.prompts import reference_answer
 from slate_audit.scoring import WEIGHTS, score_text
 
@@ -51,14 +57,12 @@ def test_sft_rows_render_under_gpt_oss_harmony_template(scenarios):
     assert "<|end|><|start|>assistant<|channel|>final<|message|>{" in rendered
     assert rendered.endswith("<|return|>")
 
-    arrow_padded = [
-        {"role": "user", "content": messages[0]["content"], "thinking": None},
-        messages[1],
-    ]
-    rendered_padded = template.render(
-        messages=arrow_padded, add_generation_prompt=False, strftime_now=lambda _fmt: "2026-12-04"
-    )
-    assert rendered_padded == rendered
+    # The user turn's null `thinking`, which keeps the two messages' keys alike, renders as no key at all does.
+    assert set(messages[0]) == set(messages[1])
+    assert messages[0]["thinking"] is None
+    bare = [{"role": "user", "content": messages[0]["content"]}, messages[1]]
+    rendered_bare = template.render(messages=bare, add_generation_prompt=False, strftime_now=lambda _fmt: "2026-12-04")
+    assert rendered_bare == rendered
 
 
 def test_dataset_writer_and_overlap_guard(tmp_path):
@@ -187,3 +191,46 @@ def test_evaluate_http_end_to_end_scores_gold_one(tmp_path):
     assert summary["headline_score"] == pytest.approx(1.0)
     assert summary["by_split"]["test_id"]["score"] == pytest.approx(1.0)
     assert summary["by_split"]["test_ood"]["score"] == pytest.approx(1.0)
+
+
+class _GoldGenerator:
+    """Answers each prompt with its reference answer in a harmony final channel, and records its batches."""
+
+    def __init__(self, gold_by_prompt):
+        self.gold_by_prompt = gold_by_prompt
+        self.batches = []
+
+    def generate(self, prompts, *, max_new_tokens, temperature, top_p, seed):
+        self.batches.append((len(prompts), seed))
+        return [
+            {
+                "raw_text": "<|channel|>analysis<|message|>work<|end|><|start|>assistant<|channel|>final<|message|>"
+                + self.gold_by_prompt[prompt],
+                "completion_tokens": 7,
+                "truncated": False,
+                "seconds": 0.1,
+            }
+            for prompt in prompts
+        ]
+
+
+def test_local_shards_cover_every_item_once_and_score_in_place():
+    items = load_eval_scenarios("generate", ("test_id", "test_ood"), count=5, offset=0)
+    gold = {build_eval_row(scenario)["prompt"]: json.dumps(reference_answer(scenario)) for _, _, scenario in items}
+    args = parse_args(["--model", "m", "--batch_size", "2", "--seed", "3"])
+    generator = _GoldGenerator(gold)
+    scored = [pair for index in range(3) for pair in run_local_shard(items, args, (index, 3), generator)]
+    assert sorted(position for position, _ in scored) == list(range(len(items)))
+    for position, row in scored:
+        assert row["scenario_id"] == items[position][2].scenario_id
+        assert row["split"] == items[position][0]
+        assert row["score"] == pytest.approx(1.0)
+        assert row["reasoning"] == "work"
+    assert all(size <= 2 for size, _ in generator.batches)
+    # The same run draws the same seeds again, and another --seed draws others.
+    again = _GoldGenerator(gold)
+    run_local_shard(items, args, (0, 3), again)
+    assert again.batches == list(generator.batches[: len(again.batches)])
+    other = _GoldGenerator(gold)
+    run_local_shard(items, parse_args(["--model", "m", "--batch_size", "2", "--seed", "4"]), (0, 3), other)
+    assert [seed for _, seed in other.batches] != [seed for _, seed in again.batches]

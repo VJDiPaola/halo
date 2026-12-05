@@ -1,19 +1,25 @@
-"""Modal jobs for Slate Audit on Halo's official 1.3.0 Blackwell image (`check`, `train_sft`, `eval_8gpu`)."""
+"""Modal jobs for Slate Audit on Halo's Blackwell image: `check`, `train_sft`, `eval_1gpu` and `eval_8gpu`.
+
+Run from the root of the checkout, which is mounted over the image's own Halo as `whitehalo launch` mounts it:
+
+    python -m modal run slate_audit/modal_app.py::check
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import modal
 
-APP_NAME = "halo-slate-audit"
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 VOLUME_PATH = Path("/mnt/halo")
+RECIPE = Path("slate_audit/configs/gptoss_20b_sft.yaml")
 
-app = modal.App(APP_NAME)
+app = modal.App("halo-slate-audit")
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 image = (
@@ -38,26 +44,13 @@ image = (
     .add_local_dir("slate_audit", remote_path="/workspace/slate_audit", ignore=["**/__pycache__"])
 )
 
+_FUNCTION = {
+    "image": image,
+    "volumes": {str(VOLUME_PATH): volume},
+    "secrets": [modal.Secret.from_name("huggingface-secret")],
+}
 
-def _prepare_volume_dirs() -> None:
-    for subdir in ("hf", "hf/datasets", "tmp", "data", "checkpoints", "eval"):
-        (VOLUME_PATH / subdir).mkdir(parents=True, exist_ok=True)
-
-
-@app.function(
-    image=image,
-    volumes={str(VOLUME_PATH): volume},
-    secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=1800,
-)
-def check() -> str:
-    """Run ruff, pytest, and a real GPT-OSS Harmony completion-masking check inside the Halo 1.3.0 image."""
-    _prepare_volume_dirs()
-    os.chdir("/workspace")
-    subprocess.run(["ruff", "check", "slate_audit"], check=True)
-    subprocess.run(["pytest", "slate_audit", "-q"], check=True)
-
-    probe_code = """
+_MASKING_PROBE = """
 import json
 from pathlib import Path
 from transformers import AutoConfig, AutoTokenizer, GenerationConfig
@@ -69,127 +62,165 @@ from slate_audit.generator import generate
 model_id = "unsloth/gpt-oss-20b-BF16"
 tok = AutoTokenizer.from_pretrained(model_id)
 tok.chat_template = Path("jinja-templates/gpt-oss/gpt-oss-harmony.jinja").read_text(encoding="utf-8")
-cfg = AutoConfig.from_pretrained(model_id)
-gen_cfg = GenerationConfig.from_pretrained(model_id)
-eos = resolve_eos_token_ids(tok, cfg, gen_cfg)
+eos = resolve_eos_token_ids(tok, AutoConfig.from_pretrained(model_id), GenerationConfig.from_pretrained(model_id))
 row = build_sft_row(generate("train", 0))
-rendered = tok.apply_chat_template(row["messages"], tokenize=False)
-ids = tok(rendered, add_special_tokens=False)["input_ids"]
+ids = tok(tok.apply_chat_template(row["messages"], tokenize=False), add_special_tokens=False)["input_ids"]
 collator = DataCollatorForCompletionOnlyLM("<|start|>assistant", tokenizer=tok, eos_token_ids=eos)
 labels = collator([{"input_ids": ids}])["labels"][0].tolist()
-trained_ids = [tok_id for tok_id, lab in zip(ids, labels) if lab != -100]
-trained_text = tok.decode(trained_ids, skip_special_tokens=False)
-assert "<|channel|>analysis<|message|>Step 1" in trained_text, trained_text[:200]
-assert "<|channel|>final<|message|>{" in trained_text, trained_text[-200:]
-assert trained_text.endswith("<|return|>"), trained_text[-80:]
-print(json.dumps({"total_tokens": len(ids), "trained_tokens": len(trained_ids)}))
+trained = tok.decode([t for t, label in zip(ids, labels) if label != -100], skip_special_tokens=False)
+assert "<|start|>assistant<|channel|>analysis<|message|>Step 1" in trained, trained[:200]
+assert "<|end|><|start|>assistant<|channel|>final<|message|>{" in trained, trained[-300:]
+assert trained.endswith("<|return|>"), trained[-80:]
+assert "<|start|>user" not in trained
+print(json.dumps({"total_tokens": len(ids), "trained_tokens": sum(label != -100 for label in labels)}))
 """
-    proc = subprocess.run(["python", "-c", probe_code], capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"probe failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
-    volume.commit()
-    return proc.stdout.strip()
 
 
-@app.function(
-    image=image,
-    gpu="B200:8",
-    volumes={str(VOLUME_PATH): volume},
-    secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=12 * 3600,
-)
+def _report(result: str) -> str:
+    """`modal run` prints no return value, so a job's result goes to its log as well."""
+    sys.stdout.write(f"RESULT {result}\n")
+    return result
+
+
+def _enter_workspace() -> None:
+    for subdir in ("hf/datasets", "tmp", "data", "checkpoints", "eval"):
+        (VOLUME_PATH / subdir).mkdir(parents=True, exist_ok=True)
+    os.chdir("/workspace")
+
+
+@app.function(**_FUNCTION, timeout=1800)
+def check() -> str:
+    """ruff, the tests, and which tokens of a real row the completion collator trains, inside the image."""
+    _enter_workspace()
+    subprocess.run(["ruff", "check", "slate_audit"], check=True)
+    subprocess.run(["pytest", "slate_audit", "-q"], check=True)
+    probe = subprocess.run(["python", "-c", _MASKING_PROBE], capture_output=True, text=True, check=False)
+    if probe.returncode != 0:
+        raise RuntimeError(f"the masking probe failed:\n{probe.stdout[-2000:]}\n{probe.stderr[-6000:]}")
+    return _report(probe.stdout.strip().splitlines()[-1])
+
+
+@app.function(**_FUNCTION, gpu="B200:8", cpu=32, memory=262144, timeout=6 * 3600)
 def train_sft(
     run_name: str = "gptoss-20b-sft",
     train_count: int = 2400,
     val_count: int = 200,
-    max_steps: int = -1,
+    max_steps: int = 0,
     num_train_epochs: float = 2.0,
     learning_rate: float = 1.0e-4,
+    test_size: float = 0.02,
 ) -> str:
-    """Generate the verified SFT splits on the Modal Volume and run 8x B200 EP8 SFT."""
-    _prepare_volume_dirs()
-    os.chdir("/workspace")
-    bundle_dir = VOLUME_PATH / "data" / f"sft-{train_count}-{val_count}"
-    sft_dir = bundle_dir / "sft"
-    if not (sft_dir / "train.jsonl").is_file():
-        subprocess.run(
-            [
-                "python",
-                "-m",
-                "slate_audit.dataset",
-                "--mode",
-                "sft",
-                "--output_dir",
-                str(bundle_dir),
-                "--train_count",
-                str(train_count),
-                "--val_count",
-                str(val_count),
-            ],
-            check=True,
-        )
+    """Writes the SFT rows to the Volume and trains the recipe on them at EP=8. `max_steps` above 0 is a smoke
+    run that saves at its last step."""
+    _enter_workspace()
+    # Written again on every run, so the rows always come from the mounted generator.
+    data_dir = VOLUME_PATH / "data" / run_name
+    subprocess.run(
+        [
+            *("python", "-m", "slate_audit.dataset", "--mode=sft", f"--output_dir={data_dir}"),
+            *(f"--train_count={train_count}", f"--val_count={val_count}"),
+        ],
+        check=True,
+    )
+    train_file = data_dir / "sft" / "train.jsonl"
+    # `dataset` cannot be overridden on the command line, so the run takes a copy of the recipe that names the file.
+    recipe = RECIPE.read_text(encoding="utf-8")
+    hub_line = next(line for line in recipe.splitlines() if line.startswith("dataset:"))
+    config = VOLUME_PATH / "tmp" / f"{run_name}.yaml"
+    config.write_text(recipe.replace(hub_line, f"dataset: {train_file}"), encoding="utf-8")
 
     output_dir = VOLUME_PATH / "checkpoints" / run_name
-    cmd = [
-        "torchrun",
-        "--nproc_per_node=8",
-        "scripts/training/sft.py",
-        "slate_audit/configs/gptoss_20b_sft.yaml",
-        f"--dataset={sft_dir}",
-        f"--output_dir={output_dir}",
-        f"--num_train_epochs={num_train_epochs}",
-        f"--learning_rate={learning_rate}",
-        "--overwrite_output_dir=true",
-        "--report_to=none",
+    command = [
+        *("torchrun", "--nproc_per_node=8", "scripts/training/sft.py", str(config)),
+        *(f"--output_dir={output_dir}", "--overwrite_output_dir=true", f"--test_size={test_size}"),
+        *(f"--num_train_epochs={num_train_epochs}", f"--learning_rate={learning_rate}"),
     ]
     if max_steps > 0:
-        cmd.append(f"--max_steps={max_steps}")
-        cmd.append(f"--save_steps={max_steps}")
-    subprocess.run(cmd, check=True)
-    volume.commit()
-    checkpoints = sorted(path.name for path in output_dir.glob("checkpoint-*"))
-    return json.dumps({"output_dir": str(output_dir), "checkpoints": checkpoints})
+        command += [f"--max_steps={max_steps}", "--save_strategy=steps", f"--save_steps={max_steps}", "--eval_steps=5"]
+    try:
+        subprocess.run(command, check=True)
+    finally:
+        volume.commit()
+    checkpoints = sorted(output_dir.glob("checkpoint-*"), key=lambda path: int(path.name.rpartition("-")[2]))
+    last = checkpoints[-1] if checkpoints else None
+    return _report(
+        json.dumps(
+            {
+                "checkpoints": [str(path) for path in checkpoints],
+                "last_checkpoint_files": sorted(path.name for path in last.iterdir()) if last else [],
+            }
+        )
+    )
 
 
-@app.function(
-    image=image,
-    gpu="B200:8",
-    volumes={str(VOLUME_PATH): volume},
-    secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=4 * 3600,
-)
-def eval_8gpu(
-    model: str = "unsloth/gpt-oss-20b-BF16",
-    eval_data: str = "generate",
-    splits: str = "test_id,test_term,test_ood",
-    count: int = 100,
-    seed: int = 0,
-    temperature: float = 0.2,
-    max_tokens: int = 24576,
-    batch_size: int = 16,
-    tag: str = "",
+def _run_eval(
+    model: str,
+    splits: str,
+    count: int,
+    seed: int,
+    temperature: float,
+    max_tokens: int,
+    batch_size: int,
+    tag: str,
+    extra_args: str,
 ) -> str:
-    """Run 8-GPU data-parallel evaluation inside the Halo Blackwell 1.3.0 image."""
-    _prepare_volume_dirs()
-    os.chdir("/workspace")
+    _enter_workspace()
+    volume.reload()
     out_dir = VOLUME_PATH / "eval"
-    cmd = [
-        "torchrun",
-        "--nproc_per_node=8",
-        "-m",
-        "slate_audit.evaluate",
-        f"--model={model}",
-        f"--eval_data={eval_data}",
-        f"--splits={splits}",
-        f"--count={count}",
-        f"--seed={seed}",
-        f"--temperature={temperature}",
-        f"--max_tokens={max_tokens}",
-        f"--batch_size={batch_size}",
-        f"--output_dir={out_dir}",
+    command = [
+        *("python", "-m", "slate_audit.evaluate", f"--model={model}", f"--splits={splits}", f"--count={count}"),
+        *(f"--seed={seed}", f"--temperature={temperature}", f"--max_tokens={max_tokens}"),
+        *(f"--batch_size={batch_size}", f"--output_dir={out_dir}", f"--tag={tag}"),
+        *extra_args.split(),
     ]
-    if tag:
-        cmd.append(f"--tag={tag}")
-    result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-    volume.commit()
-    return result.stdout.strip()
+    try:
+        subprocess.run(command, check=True)
+    finally:
+        volume.commit()
+    stem = f"{model.strip('/').replace('/', '__').replace(':', '_')}-seed{seed}{tag}"
+    return _report((out_dir / f"{stem}.summary.json").read_text(encoding="utf-8"))
+
+
+_EVAL_DEFAULTS = {
+    "model": "unsloth/gpt-oss-20b-BF16",
+    "splits": "test_id,test_term,test_ood",
+    "count": 100,
+    "seed": 0,
+    "temperature": 0.2,
+    "max_tokens": 16384,
+    "batch_size": 16,
+    "tag": "",
+    "extra_args": "",
+}
+
+
+@app.function(**_FUNCTION, gpu="B200", cpu=8, memory=98304, timeout=3 * 3600)
+def eval_1gpu(
+    model: str = _EVAL_DEFAULTS["model"],
+    splits: str = _EVAL_DEFAULTS["splits"],
+    count: int = _EVAL_DEFAULTS["count"],
+    seed: int = _EVAL_DEFAULTS["seed"],
+    temperature: float = _EVAL_DEFAULTS["temperature"],
+    max_tokens: int = _EVAL_DEFAULTS["max_tokens"],
+    batch_size: int = _EVAL_DEFAULTS["batch_size"],
+    tag: str = _EVAL_DEFAULTS["tag"],
+    extra_args: str = _EVAL_DEFAULTS["extra_args"],
+) -> str:
+    """The evaluation on one B200; `model` is a Hub id or a checkpoint directory on the Volume."""
+    return _run_eval(model, splits, count, seed, temperature, max_tokens, batch_size, tag, extra_args)
+
+
+@app.function(**_FUNCTION, gpu="B200:8", cpu=32, memory=262144, timeout=6 * 3600)
+def eval_8gpu(
+    model: str = _EVAL_DEFAULTS["model"],
+    splits: str = _EVAL_DEFAULTS["splits"],
+    count: int = _EVAL_DEFAULTS["count"],
+    seed: int = _EVAL_DEFAULTS["seed"],
+    temperature: float = _EVAL_DEFAULTS["temperature"],
+    max_tokens: int = _EVAL_DEFAULTS["max_tokens"],
+    batch_size: int = _EVAL_DEFAULTS["batch_size"],
+    tag: str = _EVAL_DEFAULTS["tag"],
+    extra_args: str = _EVAL_DEFAULTS["extra_args"],
+) -> str:
+    """The evaluation on eight B200s, one copy of the model on each."""
+    return _run_eval(model, splits, count, seed, temperature, max_tokens, batch_size, tag, extra_args)

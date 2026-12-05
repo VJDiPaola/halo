@@ -18,7 +18,10 @@ EVAL_SPLITS = ("test_id", "test_term", "test_ood")
 
 
 def build_sft_row(scenario: Any) -> dict[str, Any]:
-    """One Halo SFT row carrying the Harmony `thinking` derivation and verified final JSON `content`."""
+    """One Halo SFT row carrying the Harmony `thinking` derivation and verified final JSON `content`.
+
+    Both messages carry the same keys, so every `datasets` version types the column as one struct.
+    """
     derived = derive_audit(scenario)
     content = json.dumps(derived.answer)
     score = score_text(scenario, content)
@@ -30,7 +33,7 @@ def build_sft_row(scenario: Any) -> dict[str, Any]:
         "domain_id": scenario.domain_id,
         "term_ids": list(scenario.term_ids),
         "messages": [
-            {"role": "user", "content": render_prompt(scenario)},
+            {"role": "user", "thinking": None, "content": render_prompt(scenario)},
             {"role": "assistant", "thinking": derived.thinking, "content": content},
         ],
     }
