@@ -144,6 +144,11 @@ def run_local_shard(
                 seconds=record["seconds"],
             )
             scored.append((position, row))
+        sys.stderr.write(
+            f"shard {shard[0]}/{shard[1]}: {len(scored)}/{len(own)} scenarios, "
+            f"last batch {sum(record['seconds'] for record in records):.0f}s\n"
+        )
+        sys.stderr.flush()
     return scored
 
 
