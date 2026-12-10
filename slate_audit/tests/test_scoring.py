@@ -63,11 +63,7 @@ def test_second_minimal_amendment_scores_one(scenarios, solutions):
 def test_working_non_minimal_amendment_scores_half(scenarios, solutions):
     for scenario, solution in _all_solutions(scenarios, solutions):
         extra = next(
-            (
-                amendment
-                for amendment in solution.working_amendments
-                if amendment not in solution.minimal_amendments
-            ),
+            (amendment for amendment in solution.working_amendments if amendment not in solution.minimal_amendments),
             None,
         )
         if extra is None:

@@ -63,9 +63,8 @@ def score_answer(scenario: Scenario, answer: Answer | None) -> Score:
             amendment = 1.0
         elif answer.amendment in working:
             amendment = UNNEEDED_SAFEGUARD_CREDIT
-    outcome_right = (
-        answer.purpose_met is solution.outcome.purpose_met
-        and answer.commitments_broken == frozenset(solution.outcome.commitments_broken)
+    outcome_right = answer.purpose_met is solution.outcome.purpose_met and answer.commitments_broken == frozenset(
+        solution.outcome.commitments_broken
     )
     parts = {
         "readings": sum(_readings(answer.readings.get(team), solution.readings[team]) for team in teams) / len(teams),

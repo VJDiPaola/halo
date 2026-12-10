@@ -163,9 +163,7 @@ def _guards(rng: random.Random, domain: Domain, slate: tuple[tuple[str, Record],
     """Each safeguard of the domain with a cap that drops some, and not all, of the slate records it covers."""
     guards = []
     for spec in domain.guards:
-        values = sorted(
-            {record[spec.field] for _, record in slate if spec.scope is None or spec.scope.holds(record)}
-        )
+        values = sorted({record[spec.field] for _, record in slate if spec.scope is None or spec.scope.holds(record)})
         if len(values) < 2:
             return None
         cap = values[min(len(values) - 2, int(len(values) * rng.uniform(0.35, 0.75)))]

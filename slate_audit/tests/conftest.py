@@ -11,10 +11,7 @@ SCENARIOS_PER_SPLIT = 40
 @pytest.fixture(scope="session")
 def scenarios():
     """The first scenarios of every split, generated once."""
-    return {
-        split: [generate(split, index) for index in range(SCENARIOS_PER_SPLIT)]
-        for split in SPLITS
-    }
+    return {split: [generate(split, index) for index in range(SCENARIOS_PER_SPLIT)] for split in SPLITS}
 
 
 @pytest.fixture(scope="session")

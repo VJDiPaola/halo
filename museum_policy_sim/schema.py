@@ -208,9 +208,7 @@ class PolicyScenario:
             "proposed_policy": self.proposed_policy.to_dict(),
             "board_objective": self.board_objective.to_dict(),
             "active_terms": list(self.active_terms),
-            "department_ontologies": {
-                dept: dict(mapping) for dept, mapping in self.department_ontologies.items()
-            },
+            "department_ontologies": {dept: dict(mapping) for dept, mapping in self.department_ontologies.items()},
             "policy_memo": self.policy_memo,
             "department_logs": [entry.to_dict() for entry in self.department_logs],
             "ground_truth_sim": self.ground_truth_sim.to_dict(),

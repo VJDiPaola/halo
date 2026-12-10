@@ -116,7 +116,6 @@ def simulate_policy(
     cur_reg = _dept_def(department_ontologies, "curatorial", "regional_artist")
     dev_reg = _dept_def(department_ontologies, "development", "regional_artist")
     cur_exh = _dept_def(department_ontologies, "curatorial", "exhibition_ready")
-    con_exh = _dept_def(department_ontologies, "conservation", "exhibition_ready")
     cur_emg = _dept_def(department_ontologies, "curatorial", "emerging_artist")
     dev_gift = _dept_def(department_ontologies, "development", "restricted_gift")
     reg_gift = _dept_def(department_ontologies, "registrar", "restricted_gift")
@@ -157,7 +156,13 @@ def simulate_policy(
         prov_drift_friction = 0.10 if drift_by_term.get("provenance_verified", 0) > 0 else 0.0
 
         reject_rate = _clamp(
-            0.08 + lock_rejection + prov_rejection + gift_ont_reject + reg_prov.gift_rejection_delta * 0.5 + gift_drift_friction + prov_drift_friction,
+            0.08
+            + lock_rejection
+            + prov_rejection
+            + gift_ont_reject
+            + reg_prov.gift_rejection_delta * 0.5
+            + gift_drift_friction
+            + prov_drift_friction,
             0.02,
             0.85,
         )
@@ -173,7 +178,9 @@ def simulate_policy(
 
         cost_mult = cur_reg.cost_multiplier * cur_emg.cost_multiplier * cur_core.cost_multiplier
         cost_mult *= 1.0 + 0.45 * quota_pressure
-        effective_acq_budget = initial.acquisition_budget_quarterly_k * (1.0 - policy.conservation_temp_staff_budget_pct)
+        effective_acq_budget = initial.acquisition_budget_quarterly_k * (
+            1.0 - policy.conservation_temp_staff_budget_pct
+        )
         # Deaccession proceeds add to acquisitions (1 - direct_care_share) or direct care
         deacc_q = initial.annual_deaccession_proceeds_k / 4.0
         acq_from_deacc = deacc_q * (1.0 - policy.deaccession_direct_care_share)
@@ -217,7 +224,11 @@ def simulate_policy(
             0.0, base_hours_per_work - float(policy.conservation_gate_hours)
         )
         # If Curatorial uses aesthetically_complete while Conservation enforces <=5h, unexpected rework surges
-        mismatch_rework_hours = (acquired * 6.5) if (exh_drift and cur_exh.definition_id == "aesthetically_complete") else (acquired * 2.5 if exh_drift else 0.0)
+        mismatch_rework_hours = (
+            (acquired * 6.5)
+            if (exh_drift and cur_exh.definition_id == "aesthetically_complete")
+            else (acquired * 2.5 if exh_drift else 0.0)
+        )
         incoming_hours = max(2.0, acquired * capped_hours_per_work + mismatch_rework_hours)
 
         # Conservation capacity boosted by temp-staff redirect + direct-care funding
@@ -236,8 +247,14 @@ def simulate_policy(
             if policy.deaccession_direct_care_share >= 0.20
             else 0.0
         )
-        core_storage_relief = initial.storage_capacity_works * (0.5 * (cur_core.storage_relief_delta + reg_core.storage_relief_delta)) * 0.30
-        natural_deacc_outflow = max(1.0, initial.annual_deaccession_proceeds_k / max(10.0, initial.avg_work_cost_k * 4.0))
+        core_storage_relief = (
+            initial.storage_capacity_works
+            * (0.5 * (cur_core.storage_relief_delta + reg_core.storage_relief_delta))
+            * 0.30
+        )
+        natural_deacc_outflow = max(
+            1.0, initial.annual_deaccession_proceeds_k / max(10.0, initial.avg_work_cost_k * 4.0)
+        )
         storage_used = max(
             0.2 * initial.storage_capacity_works,
             storage_used + acquired - natural_deacc_outflow - care_storage_relief - core_storage_relief,
@@ -267,7 +284,12 @@ def simulate_policy(
 
         reserve_k = max(
             0.0,
-            reserve_k + reserve_inflow_k - donor_rev_shortfall_k - quota_overrun_k - emergency_care_k - storage_overflow_k,
+            reserve_k
+            + reserve_inflow_k
+            - donor_rev_shortfall_k
+            - quota_overrun_k
+            - emergency_care_k
+            - storage_overflow_k,
         )
         reserve_ratio = reserve_k / max(1.0, initial.annual_operating_budget_k)
 
@@ -275,12 +297,18 @@ def simulate_policy(
         prov_strict_effect = (0.60 - policy.provenance_tier_strictness) * 16.0
         ont_prov_delta = (
             0.5 * (reg_prov.provenance_risk_delta + cur_prov.provenance_risk_delta)
-            + (0.5 * (con_care.provenance_risk_delta + reg_care.provenance_risk_delta) if policy.deaccession_direct_care_share > 0.05 else 0.0)
+            + (
+                0.5 * (con_care.provenance_risk_delta + reg_care.provenance_risk_delta)
+                if policy.deaccession_direct_care_share > 0.05
+                else 0.0
+            )
             + (dev_reg.provenance_risk_delta if dev_reg.definition_id == "donor_residence" else 0.0)
         )
         # Drift on provenance_verified or direct_care creates compliance blind spots
         prov_drift_penalty = 5.0 if drift_by_term.get("provenance_verified", 0) > 0 else 0.0
-        care_drift_penalty = 4.5 if (drift_by_term.get("direct_care", 0) > 0 and policy.deaccession_direct_care_share > 0.05) else 0.0
+        care_drift_penalty = (
+            4.5 if (drift_by_term.get("direct_care", 0) > 0 and policy.deaccession_direct_care_share > 0.05) else 0.0
+        )
         prov_risk = _clamp(
             prov_risk + 0.55 * (prov_strict_effect + ont_prov_delta) + prov_drift_penalty + care_drift_penalty - 1.5,
             5.0,
@@ -291,38 +319,53 @@ def simulate_policy(
         # Conservation backlog & permissive gift display locks choke gallery turnover
         backlog_drag = max(0.0, backlog_quarters - 1.4) * 0.11
         lock_drag = max(0.0, policy.max_gift_display_lock_years - 4) * 0.025
-        ont_rot = 0.5 * (cur_core.rotation_delta + reg_core.rotation_delta) + 0.5 * (dev_gift.rotation_delta + reg_gift.rotation_delta)
+        ont_rot = 0.5 * (cur_core.rotation_delta + reg_core.rotation_delta) + 0.5 * (
+            dev_gift.rotation_delta + reg_gift.rotation_delta
+        )
         core_drift_drag = 0.04 if drift_by_term.get("core_collection", 0) > 0 else 0.0
         rotation_rate = _clamp(
-            0.70 * rotation_rate + 0.30 * (initial.baseline_rotation_rate + ont_rot - backlog_drag - lock_drag - core_drift_drag),
+            0.70 * rotation_rate
+            + 0.30 * (initial.baseline_rotation_rate + ont_rot - backlog_drag - lock_drag - core_drift_drag),
             0.10,
             0.95,
         )
 
         # Count total ontology friction events this quarter
-        friction_events = float(sum(drift_by_term.values())) * (1.2 + 0.3 * acquired / max(1.0, initial.quarterly_purchase_target))
+        friction_events = float(sum(drift_by_term.values())) * (
+            1.2 + 0.3 * acquired / max(1.0, initial.quarterly_purchase_target)
+        )
 
         # 10. Evaluate hard KPI breaches for quarter q
         q_breaches: list[str] = []
         severity_map: dict[str, float] = {}
         if reserve_ratio < THRESHOLDS["budget_starvation"]:
             q_breaches.append("budget_starvation")
-            severity_map["budget_starvation"] = (THRESHOLDS["budget_starvation"] - reserve_ratio) / THRESHOLDS["budget_starvation"]
+            severity_map["budget_starvation"] = (THRESHOLDS["budget_starvation"] - reserve_ratio) / THRESHOLDS[
+                "budget_starvation"
+            ]
         if backlog_quarters > THRESHOLDS["conservation_bottleneck"]:
             q_breaches.append("conservation_bottleneck")
-            severity_map["conservation_bottleneck"] = (backlog_quarters - THRESHOLDS["conservation_bottleneck"]) / THRESHOLDS["conservation_bottleneck"]
+            severity_map["conservation_bottleneck"] = (
+                backlog_quarters - THRESHOLDS["conservation_bottleneck"]
+            ) / THRESHOLDS["conservation_bottleneck"]
         if storage_util > THRESHOLDS["storage_overflow"]:
             q_breaches.append("storage_overflow")
-            severity_map["storage_overflow"] = (storage_util - THRESHOLDS["storage_overflow"]) / (1.0 - THRESHOLDS["storage_overflow"])
+            severity_map["storage_overflow"] = (storage_util - THRESHOLDS["storage_overflow"]) / (
+                1.0 - THRESHOLDS["storage_overflow"]
+            )
         if donor_goodwill < THRESHOLDS["donor_flight"]:
             q_breaches.append("donor_flight")
             severity_map["donor_flight"] = (THRESHOLDS["donor_flight"] - donor_goodwill) / THRESHOLDS["donor_flight"]
         if prov_risk > THRESHOLDS["provenance_compliance_breach"]:
             q_breaches.append("provenance_compliance_breach")
-            severity_map["provenance_compliance_breach"] = (prov_risk - THRESHOLDS["provenance_compliance_breach"]) / (100.0 - THRESHOLDS["provenance_compliance_breach"])
+            severity_map["provenance_compliance_breach"] = (prov_risk - THRESHOLDS["provenance_compliance_breach"]) / (
+                100.0 - THRESHOLDS["provenance_compliance_breach"]
+            )
         if rotation_rate < THRESHOLDS["gallery_stagnation"]:
             q_breaches.append("gallery_stagnation")
-            severity_map["gallery_stagnation"] = (THRESHOLDS["gallery_stagnation"] - rotation_rate) / THRESHOLDS["gallery_stagnation"]
+            severity_map["gallery_stagnation"] = (THRESHOLDS["gallery_stagnation"] - rotation_rate) / THRESHOLDS[
+                "gallery_stagnation"
+            ]
 
         for kpi in q_breaches:
             if kpi not in breach_first_q:
@@ -380,14 +423,12 @@ def simulate_policy(
         top = breaches[0]
         if top.kpi == "gallery_stagnation" and "conservation_bottleneck" in breach_first_q:
             primary_mechanism = "conservation_bottleneck"
-        elif (
-            top.kpi == "budget_starvation"
-            and drift_by_term.get("regional_artist", 0) > 0
-            and not objective_met
-        ):
+        elif top.kpi == "budget_starvation" and drift_by_term.get("regional_artist", 0) > 0 and not objective_met:
             primary_mechanism = "quota_definition_deadlock"
         elif top.kpi == "gallery_stagnation":
-            primary_mechanism = "conservation_bottleneck" if summary_metrics["peak_backlog_quarters"] >= 1.8 else "donor_flight"
+            primary_mechanism = (
+                "conservation_bottleneck" if summary_metrics["peak_backlog_quarters"] >= 1.8 else "donor_flight"
+            )
         else:
             primary_mechanism = top.kpi
 
