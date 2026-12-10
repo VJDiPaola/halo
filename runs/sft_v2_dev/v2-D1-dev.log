@@ -1,0 +1,387 @@
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.WindowsSelectorEventLoopPolicy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+✓ Initialized. View run at 
+https://modal.com/apps/vjdipaola/main/ap-ZayjTdXZ6v2nfklupVB08v
+✓ Created objects.
+├── 🔨 Created mount 
+│   C:\Users\vince\Project_Codespaces\halo_hack\slate_audit\modal_app.py
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\slate_audit
+├── 🔨 Created mount 
+│   C:\Users\vince\Project_Codespaces\halo_hack\jinja-templates
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\scripts
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\halo
+├── 🔨 Created function check.
+├── 🔨 Created function train_sft.
+├── 🔨 Created function eval_1gpu.
+└── 🔨 Created function eval_8gpu.
+[INFO|configuration_utils.py:1035] 2026-12-10 20:16:50,128 >> loading configuration file /mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125/config.json
+[INFO|configuration_utils.py:1109] 2026-12-10 20:16:50,130 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "dtype": "bfloat16",
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": false,
+  "vocab_size": 201088
+}
+
+[INFO|configuration_utils.py:1035] 2026-12-10 20:16:52,007 >> loading configuration file /mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125/config.json
+[INFO|configuration_utils.py:1109] 2026-12-10 20:16:52,008 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "dtype": "bfloat16",
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": false,
+  "vocab_size": 201088
+}
+
+[INFO|modeling_utils.py:761] 2026-12-10 20:16:53,970 >> loading weights file /mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125/model.safetensors.index.json
+[INFO|configuration_utils.py:1154] 2026-12-10 20:16:53,973 >> Generate config GenerationConfig {
+  "eos_token_id": 200002,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "pad_token_id": 199999,
+  "use_cache": false
+}
+
+
+[1ALoading weights:   0%|          | 0/411 [00:00<?, ?it/s]
+[1ALoading weights:   0%|          | 1/411 [00:01<07:59,  1.17s/it]
+[1ALoading weights:   1%|▏         | 6/411 [01:06<1:18:15, 11.59s/it]
+[1ALoading weights:   2%|▏         | 7/411 [01:07<1:04:00,  9.51s/it]
+[1ALoading weights:   3%|▎         | 14/411 [01:07<21:03,  3.18s/it] 
+[1ALoading weights:   4%|▍         | 16/411 [01:08<16:38,  2.53s/it]
+[1ALoading weights:   5%|▍         | 20/411 [01:08<10:21,  1.59s/it]
+[1ALoading weights:   6%|▌         | 23/411 [01:08<07:34,  1.17s/it]
+[1ALoading weights:   8%|▊         | 33/411 [01:12<04:28,  1.41it/s]
+[1ALoading weights:   9%|▉         | 37/411 [01:14<04:14,  1.47it/s]
+[1ALoading weights:   9%|▉         | 38/411 [01:21<07:05,  1.14s/it]
+[1ALoading weights:  10%|█         | 43/411 [01:24<05:50,  1.05it/s]
+[1ALoading weights:  11%|█         | 44/411 [01:26<06:39,  1.09s/it]
+[1ALoading weights:  12%|█▏        | 48/411 [01:28<05:21,  1.13it/s]
+[1ALoading weights:  13%|█▎        | 53/411 [01:31<04:45,  1.25it/s]
+[1ALoading weights:  13%|█▎        | 55/411 [01:32<03:59,  1.48it/s]
+[1ALoading weights:  14%|█▍        | 57/411 [01:59<19:48,  3.36s/it]
+[1ALoading weights:  18%|█▊        | 72/411 [01:59<05:59,  1.06s/it]
+[1ALoading weights:  18%|█▊        | 75/411 [02:00<05:05,  1.10it/s]
+[1ALoading weights:  22%|██▏       | 89/411 [02:00<02:22,  2.25it/s]
+[1ALoading weights:  22%|██▏       | 92/411 [02:01<02:08,  2.49it/s]
+[1ALoading weights:  26%|██▌       | 106/411 [02:01<01:06,  4.61it/s]
+[1ALoading weights:  27%|██▋       | 110/411 [02:11<02:58,  1.68it/s]
+[1ALoading weights:  30%|██▉       | 123/411 [02:11<01:39,  2.90it/s]
+[1ALoading weights:  31%|███       | 128/411 [02:12<01:23,  3.38it/s]
+[1ALoading weights:  34%|███▍      | 140/411 [02:12<00:50,  5.38it/s]
+[1ALoading weights:  35%|███▌      | 144/411 [02:12<00:46,  5.79it/s]
+[1ALoading weights:  37%|███▋      | 153/411 [02:17<01:11,  3.60it/s]
+[1ALoading weights:  37%|███▋      | 153/411 [02:27<01:11,  3.60it/s]
+[1ALoading weights:  38%|███▊      | 157/411 [02:29<03:17,  1.29it/s]
+[1ALoading weights:  42%|████▏     | 174/411 [02:29<01:30,  2.62it/s]
+[1ALoading weights:  43%|████▎     | 178/411 [02:30<01:19,  2.94it/s]
+[1ALoading weights:  46%|████▋     | 191/411 [02:30<00:45,  4.79it/s]
+[1ALoading weights:  47%|████▋     | 195/411 [02:30<00:41,  5.18it/s]
+[1ALoading weights:  50%|█████     | 207/411 [02:30<00:25,  8.05it/s]
+[1ALoading weights:  51%|█████▏    | 211/411 [02:31<00:24,  8.27it/s]
+[1ALoading weights:  55%|█████▍    | 225/411 [02:31<00:13, 13.34it/s]
+[1ALoading weights:  56%|█████▌    | 229/411 [02:32<00:14, 12.63it/s]
+[1ALoading weights:  58%|█████▊    | 240/411 [02:32<00:09, 17.21it/s]
+[1ALoading weights:  59%|█████▉    | 244/411 [02:32<00:10, 15.38it/s]
+[1ALoading weights:  63%|██████▎   | 258/411 [02:32<00:06, 23.17it/s]
+[1ALoading weights:  64%|██████▎   | 262/411 [02:34<00:16,  9.20it/s]
+[1ALoading weights:  67%|██████▋   | 276/411 [02:34<00:09, 14.71it/s]
+[1ALoading weights:  68%|██████▊   | 280/411 [02:35<00:09, 13.57it/s]
+[1ALoading weights:  71%|███████▏  | 293/411 [02:35<00:05, 19.85it/s]
+[1ALoading weights:  72%|███████▏  | 297/411 [02:36<00:06, 16.87it/s]
+[1ALoading weights:  75%|███████▌  | 310/411 [02:36<00:04, 24.19it/s]
+[1ALoading weights:  76%|███████▋  | 314/411 [02:36<00:04, 19.79it/s]
+[1ALoading weights:  80%|███████▉  | 327/411 [02:36<00:03, 27.66it/s]
+[1ALoading weights:  81%|████████  | 331/411 [02:37<00:03, 21.76it/s]
+[1ALoading weights:  84%|████████▎ | 344/411 [02:37<00:02, 30.01it/s]
+[1ALoading weights:  85%|████████▍ | 349/411 [02:37<00:02, 23.81it/s]
+[1ALoading weights:  87%|████████▋ | 359/411 [02:38<00:01, 28.52it/s]
+[1ALoading weights:  88%|████████▊ | 363/411 [02:38<00:02, 22.12it/s]
+[1ALoading weights:  92%|█████████▏| 378/411 [02:38<00:01, 32.39it/s]
+[1ALoading weights:  93%|█████████▎| 383/411 [02:39<00:01, 25.27it/s]
+[1ALoading weights:  96%|█████████▌| 394/411 [02:39<00:00, 31.15it/s]
+[1ALoading weights:  97%|█████████▋| 398/411 [02:39<00:00, 23.68it/s]
+[1ALoading weights: 100%|██████████| 411/411 [02:39<00:00,  2.57it/s]
+[INFO|configuration_utils.py:1108] 2026-12-10 20:20:10,239 >> loading configuration file /mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125/generation_config.json
+[INFO|configuration_utils.py:1154] 2026-12-10 20:20:10,240 >> Generate config GenerationConfig {
+  "bos_token_id": 199998,
+  "do_sample": true,
+  "eos_token_id": [
+    200002,
+    199999,
+    200012
+  ],
+  "pad_token_id": 199999
+}
+
+[INFO|logging.py:355] 2026-12-10 20:20:22,107 >> We will be switching to 'batched_mm' for the decoding stage as it is much more performant than 'grouped_mm' on smaller inputs. If you experience any issues with this, please open an issue on the Hugging Face Transformers GitHub repository.
+shard 0/1: 36/72 scenarios, last batch 475s
+shard 0/1: 72/72 scenarios, last batch 774s
+{
+  "model": "/mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125",
+  "eval_data": "generate",
+  "splits": [
+    "test_id",
+    "test_term",
+    "test_ood"
+  ],
+  "count_per_split": 24,
+  "offset": 1000,
+  "seed": 0,
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_tokens": 8192,
+  "headline_score": 0.8163508848404681,
+  "completion_tokens_total": 210057,
+  "by_split": {
+    "test_id": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 24,
+      "truncated": 0,
+      "score": 0.9571469907407407,
+      "parts": {
+        "readings": 0.9861111111111112,
+        "cleared": 0.984375,
+        "serves_purpose": 1.0,
+        "selected": 0.9641203703703703,
+        "outcome": 1.0,
+        "amendment": 0.875
+      },
+      "completion_tokens_mean": 2755.9583333333335
+    },
+    "test_term": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 23,
+      "truncated": 1,
+      "score": 0.7196688612313612,
+      "parts": {
+        "readings": 0.6371527777777778,
+        "cleared": 0.6722688191438191,
+        "serves_purpose": 0.8992228835978836,
+        "selected": 0.5520833333333334,
+        "outcome": 0.625,
+        "amendment": 0.9166666666666666
+      },
+      "completion_tokens_mean": 2610.2916666666665
+    },
+    "test_ood": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 23,
+      "truncated": 1,
+      "score": 0.7722368025493026,
+      "parts": {
+        "readings": 0.9444444444444444,
+        "cleared": 0.9404761904761905,
+        "serves_purpose": 0.9262731481481481,
+        "selected": 0.8385236291486291,
+        "outcome": 0.625,
+        "amendment": 0.5416666666666666
+      },
+      "completion_tokens_mean": 3386.125
+    }
+  },
+  "wall_seconds": 1511.3
+}
+RESULT {
+  "model": "/mnt/halo/checkpoints/gptoss-20b-sft-v2/checkpoint-125",
+  "eval_data": "generate",
+  "splits": [
+    "test_id",
+    "test_term",
+    "test_ood"
+  ],
+  "count_per_split": 24,
+  "offset": 1000,
+  "seed": 0,
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_tokens": 8192,
+  "headline_score": 0.8163508848404681,
+  "completion_tokens_total": 210057,
+  "by_split": {
+    "test_id": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 24,
+      "truncated": 0,
+      "score": 0.9571469907407407,
+      "parts": {
+        "readings": 0.9861111111111112,
+        "cleared": 0.984375,
+        "serves_purpose": 1.0,
+        "selected": 0.9641203703703703,
+        "outcome": 1.0,
+        "amendment": 0.875
+      },
+      "completion_tokens_mean": 2755.9583333333335
+    },
+    "test_term": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 23,
+      "truncated": 1,
+      "score": 0.7196688612313612,
+      "parts": {
+        "readings": 0.6371527777777778,
+        "cleared": 0.6722688191438191,
+        "serves_purpose": 0.8992228835978836,
+        "selected": 0.5520833333333334,
+        "outcome": 0.625,
+        "amendment": 0.9166666666666666
+      },
+      "completion_tokens_mean": 2610.2916666666665
+    },
+    "test_ood": {
+      "count": 24,
+      "errors": 0,
+      "parsed": 23,
+      "truncated": 1,
+      "score": 0.7722368025493026,
+      "parts": {
+        "readings": 0.9444444444444444,
+        "cleared": 0.9404761904761905,
+        "serves_purpose": 0.9262731481481481,
+        "selected": 0.8385236291486291,
+        "outcome": 0.625,
+        "amendment": 0.5416666666666666
+      },
+      "completion_tokens_mean": 3386.125
+    }
+  },
+  "wall_seconds": 1511.3
+}
+
+Stopping app - local entrypoint completed.
+[modal-client] 2026-12-10T15:41:21-0500 Timed out waiting for final app logs.
+✓ App completed. View run at 
+https://modal.com/apps/vjdipaola/main/ap-ZayjTdXZ6v2nfklupVB08v
