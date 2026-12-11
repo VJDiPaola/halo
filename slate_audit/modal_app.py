@@ -1,4 +1,5 @@
-"""Modal jobs for Slate Audit on Halo's Blackwell image: `check`, `train_sft`, `eval_1gpu` and `eval_8gpu`.
+"""Modal jobs for Slate Audit on Halo's Blackwell image: `check`, `train_sft`, `eval_1gpu`, `eval_8gpu` and
+`eval_served`.
 
 Run from the root of the checkout, which is mounted over the image's own Halo as `whitehalo launch` mounts it:
 
@@ -11,6 +12,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 import modal
@@ -44,10 +47,24 @@ image = (
     .add_local_dir("slate_audit", remote_path="/workspace/slate_audit", ignore=["**/__pycache__"])
 )
 
+VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1"
+serve_image = (
+    modal.Image.from_registry(VLLM_IMAGE)
+    .entrypoint([])
+    .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": "/mnt/halo/hf"})
+    .add_local_dir("jinja-templates", remote_path="/workspace/jinja-templates")
+    .add_local_dir("slate_audit", remote_path="/workspace/slate_audit", ignore=["**/__pycache__"])
+)
+
 _FUNCTION = {
     "image": image,
     "volumes": {str(VOLUME_PATH): volume},
     "secrets": [modal.Secret.from_name("huggingface-secret")],
+}
+
+_SERVE_FUNCTION = {
+    **_FUNCTION,
+    "image": serve_image,
 }
 
 _MASKING_PROBE = """
@@ -208,6 +225,73 @@ def eval_1gpu(
 ) -> str:
     """The evaluation on one B200; `model` is a Hub id or a checkpoint directory on the Volume."""
     return _run_eval(model, splits, count, seed, temperature, max_tokens, batch_size, tag, extra_args)
+
+
+@app.function(**_SERVE_FUNCTION, gpu="B200", cpu=16, memory=131072, timeout=6 * 3600)
+def eval_served(
+    model: str = _EVAL_DEFAULTS["model"],
+    splits: str = _EVAL_DEFAULTS["splits"],
+    count: int = _EVAL_DEFAULTS["count"],
+    offset: int = 0,
+    seeds: str = "0",
+    temperature: float = _EVAL_DEFAULTS["temperature"],
+    max_tokens: int = _EVAL_DEFAULTS["max_tokens"],
+    max_workers: int = 96,
+    max_model_len: int = 65536,
+    request_timeout: float = 3600,
+    tag: str = "-served",
+) -> str:
+    """Serves `model` with vLLM on one B200 and scores it through the OpenAI-compatible endpoint."""
+    volume.reload()
+    _enter_workspace()
+    out_dir = VOLUME_PATH / "eval"
+    server_command = [
+        *("vllm", "serve", model, "--host", "127.0.0.1", "--port", "8000"),
+        *("--chat-template", "/workspace/jinja-templates/gpt-oss/gpt-oss-harmony.jinja"),
+        *("--max-model-len", str(max_model_len), "--gpu-memory-utilization", "0.90"),
+    ]
+    server = subprocess.Popen(server_command)
+    summaries = []
+    try:
+        started = time.time()
+        deadline = started + 30 * 60
+        while True:
+            if server.poll() is not None:
+                raise RuntimeError(f"vLLM exited with status {server.returncode} before becoming healthy")
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5) as response:
+                    if response.status == 200:
+                        break
+            except OSError:
+                pass
+            if time.time() >= deadline:
+                raise TimeoutError("vLLM did not become healthy within 30 minutes")
+            time.sleep(5)
+        sys.stdout.write(f"vLLM healthy after {time.time() - started:.1f}s\n")
+        sys.stdout.flush()
+
+        for seed_text in (part.strip() for part in seeds.split(",") if part.strip()):
+            seed = int(seed_text)
+            command = [
+                *("python", "-m", "slate_audit.evaluate", f"--model={model}"),
+                *("--base_url=http://127.0.0.1:8000/v1", "--raw_harmony", f"--splits={splits}"),
+                *(f"--count={count}", f"--offset={offset}", f"--seed={seed}", f"--temperature={temperature}"),
+                *(f"--max_tokens={max_tokens}", f"--max_workers={max_workers}", f"--timeout={request_timeout}"),
+                *(f"--output_dir={out_dir}", f"--tag={tag}"),
+            ]
+            subprocess.run(command, cwd="/workspace", check=True)
+            stem = f"{model.strip('/').replace('/', '__').replace(':', '_')}-seed{seed}{tag}"
+            summaries.append(json.loads((out_dir / f"{stem}.summary.json").read_text(encoding="utf-8")))
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        volume.commit()
+    return _report(json.dumps(summaries))
 
 
 @app.function(**_FUNCTION, gpu="B200:8", cpu=32, memory=262144, timeout=6 * 3600)

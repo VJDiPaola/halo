@@ -3,8 +3,9 @@
     python -m slate_audit.evaluate --model unsloth/gpt-oss-20b-BF16 --seed 0
 
 The model is loaded with Halo's own loader, one copy per visible GPU, each generating its share of the scenarios.
-`--base_url` scores a served model through an OpenAI-compatible endpoint instead. Results go to `--output_dir`,
-outside the repository tree by default.
+`--base_url` scores a served model through an OpenAI-compatible endpoint instead.
+`--raw_harmony` asks the server to keep special tokens so harmony channels are split here.
+Results go to `--output_dir`, outside the repository tree by default.
 """
 
 from __future__ import annotations
@@ -193,6 +194,8 @@ def _evaluate_http(items: Sequence[Item], args: argparse.Namespace) -> list[dict
             "max_tokens": args.max_tokens,
             "seed": derive_row_seed(args.seed, split, index),
         }
+        if args.raw_harmony:
+            body["skip_special_tokens"] = False
         started = time.time()
         try:
             payload = _complete_http(endpoint, api_key, body, args.timeout)
@@ -312,6 +315,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--attn_implementation", default=None, help="unset takes Halo's pick for the model and GPU")
     parser.add_argument("--trust_remote_code", action="store_true")
     parser.add_argument("--base_url", default="", help="score a served model at this OpenAI-compatible endpoint")
+    parser.add_argument(
+        "--raw_harmony",
+        action="store_true",
+        help="with --base_url, ask the server to keep special tokens so the reply is split by its harmony channels here",
+    )
     parser.add_argument("--api_key", default="")
     parser.add_argument("--max_workers", type=int, default=16, help="concurrent requests with --base_url")
     parser.add_argument("--timeout", type=float, default=1200.0, help="seconds to wait for one reply with --base_url")
