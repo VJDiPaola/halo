@@ -286,7 +286,9 @@ def detect_ontology_drifts(
     drifts: list[OntologyDriftPair] = []
     for term in active_terms:
         spec = ONTOLOGY_CATALOG[term]
-        depts = [d for d in spec.relevant_departments if d in department_ontologies and term in department_ontologies[d]]
+        depts = [
+            d for d in spec.relevant_departments if d in department_ontologies and term in department_ontologies[d]
+        ]
         for i in range(len(depts)):
             for j in range(i + 1, len(depts)):
                 da, db = depts[i], depts[j]

@@ -99,9 +99,7 @@ def _step_team_readings(scenario: Scenario, solution: Solution) -> list[str]:
         lines.append(f"[{team}]")
         for row in precedents:
             decision = "cleared" if row.cleared else "declined"
-            lines.append(
-                f"- {row.item_id} {decision}: {_verdicts(scenario, row.record, scenario.precedent_fields)}"
-            )
+            lines.append(f"- {row.item_id} {decision}: {_verdicts(scenario, row.record, scenario.precedent_fields)}")
         surviving: list[list[str]] = []
         notes: list[str] = []
         for index, term in enumerate(scenario.terms):
@@ -199,9 +197,7 @@ def _walk(scenario: Scenario, approved: tuple[str, ...], stop_at: frozenset[str]
             else ""
             for spec in specs
         ]
-        cost_str = ", ".join(
-            f"{name} {cost}{note}" for name, cost, note in zip(names, costs, outside, strict=True)
-        )
+        cost_str = ", ".join(f"{name} {cost}{note}" for name, cost, note in zip(names, costs, outside, strict=True))
         left_str = ", ".join(f"{name}={left}" for name, left in zip(names, remaining, strict=True))
         entries.append(f"{item_id} ({cost_str}) -> {left_str}")
         if item_id in stop_at:
