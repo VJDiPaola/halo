@@ -220,6 +220,82 @@ def test_evaluate_http_end_to_end_scores_gold_one(tmp_path):
     assert summary["by_split"]["test_ood"]["score"] == pytest.approx(1.0)
 
 
+def test_evaluate_http_raw_harmony_splits_channels_and_marks_request(tmp_path):
+    eval_dir = tmp_path / "eval_data"
+    write_eval_splits(eval_dir, count_per_split=1, splits=("test_id",))
+    items = load_eval_scenarios(str(eval_dir), ("test_id",), count=0, offset=0)
+    gold = json.dumps(reference_answer(items[0][2]))
+    bodies = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers["Content-Length"])
+            bodies.append(json.loads(self.rfile.read(length)))
+            payload = {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "<|channel|>analysis<|message|>some thinking<|end|>"
+                            "<|start|>assistant<|channel|>final<|message|>" + gold,
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"completion_tokens": 42},
+            }
+            encoded = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def log_message(self, format, *args):  # noqa: A002
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for tag, extra in (("raw", ["--raw_harmony"]), ("plain", [])):
+            out_dir = tmp_path / tag
+            evaluate.main(
+                [
+                    "--model",
+                    "mock-gold",
+                    "--eval_data",
+                    str(eval_dir),
+                    "--splits",
+                    "test_id",
+                    "--count",
+                    "0",
+                    "--seed",
+                    "7",
+                    "--base_url",
+                    f"http://127.0.0.1:{server.server_port}/v1",
+                    "--output_dir",
+                    str(out_dir),
+                    "--tag",
+                    tag,
+                    *extra,
+                ]
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert bodies[0]["skip_special_tokens"] is False
+    assert "skip_special_tokens" not in bodies[1]
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "raw" / "mock-gold-seed7raw.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert rows[0]["score"] == pytest.approx(1.0)
+    assert rows[0]["reply"] == gold
+    assert rows[0]["reasoning"] == "some thinking"
+
+
 class _GoldGenerator:
     """Answers each prompt with its reference answer in a harmony final channel, and records its batches."""
 
