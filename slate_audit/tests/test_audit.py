@@ -8,13 +8,16 @@ from slate_audit.scenario import Limit
 
 def test_resolver_invariants(scenarios, solutions):
     for split, rows in scenarios.items():
-        for scenario, solution in zip(rows, solutions[split], strict=True):
+        for index, (scenario, solution) in enumerate(zip(rows, solutions[split], strict=True)):
             selected = frozenset(solution.outcome.selected)
             assert selected <= frozenset(solution.outcome.approved)
             for capacity in scenario.capacities:
                 spec = scenario.domain.limit(capacity.limit_id)
                 assert audit.measure(spec, scenario.slate, selected) <= capacity.cap
-            assert len(solution.working_amendments) >= 1
+            if split in ("train", "val") and index % 10 == 9:
+                assert not solution.working_amendments
+            else:
+                assert len(solution.working_amendments) >= 1
             assert all(amendment in solution.working_amendments for amendment in solution.minimal_amendments)
             assert solution.outcome.purpose_met == (
                 selected <= frozenset(solution.intended) and len(selected) >= scenario.minimum

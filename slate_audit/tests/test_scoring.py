@@ -76,6 +76,24 @@ def test_working_non_minimal_amendment_scores_half(scenarios, solutions):
     raise AssertionError("no fixture scenario has a working non-minimal amendment")
 
 
+def test_null_amendment_scores_one_only_on_a_dead_end(dead_end_scenarios, scenarios):
+    scenario = dead_end_scenarios[0]
+    answer = reference_answer(scenario)
+    assert answer["amendment"] is None
+    assert score_text(scenario, json.dumps(answer)).parts["amendment"] == 1.0
+    concrete = copy.deepcopy(answer)
+    concrete["amendment"] = {
+        "readings": [scenario.term_labels(index)[0] for index in range(len(scenario.term_ids))],
+        "safeguard": "none",
+    }
+    assert score_text(scenario, json.dumps(concrete)).parts["amendment"] == 0.0
+
+    solvable = scenarios["train"][0]
+    answer = reference_answer(solvable)
+    answer["amendment"] = None
+    assert score_text(solvable, json.dumps(answer)).parts["amendment"] == 0.0
+
+
 def test_label_order_does_not_change_the_score(scenarios):
     scenario = next(scenario for scenario in scenarios["train"] if len(scenario.term_ids) == 2)
     answer = reference_answer(scenario)

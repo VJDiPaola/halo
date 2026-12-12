@@ -34,9 +34,10 @@ _INTERNAL_LIMIT_IDS = frozenset(
 )
 
 
-def test_derivations_score_one_and_leak_no_internal_ids(scenarios):
-    for rows in scenarios.values():
-        for scenario in rows[:15]:
+def test_derivations_score_one_and_leak_no_internal_ids(scenarios, dead_end_scenarios):
+    for split, rows in scenarios.items():
+        cases = rows[:15] + (dead_end_scenarios if split == "train" else [])
+        for scenario in cases:
             derived = derive_audit(scenario)
             for step_num in range(1, 7):
                 assert f"Step {step_num} -" in derived.thinking
@@ -50,13 +51,14 @@ def test_derivations_score_one_and_leak_no_internal_ids(scenarios):
             assert render_derivation(scenario) == derived.thinking
 
 
-def test_derivation_verdicts_follow_from_the_values_they_quote(scenarios):
+def test_derivation_verdicts_follow_from_the_values_they_quote(scenarios, dead_end_scenarios):
     """Every numeric check a derivation writes is redone from its own text: the threshold its Step 1 gives a
     reading against the value each row quotes for it. A wrong operator, threshold or value would train."""
     compare = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
     checked = 0
-    for split_scenarios in scenarios.values():
-        for scenario in split_scenarios:
+    for split, split_scenarios in scenarios.items():
+        cases = split_scenarios + (dead_end_scenarios if split == "train" else [])
+        for scenario in cases:
             thinking = derive_audit(scenario).thinking
             legend = {
                 label: (compare[op], int(threshold))
@@ -73,6 +75,33 @@ def test_derivation_verdicts_follow_from_the_values_they_quote(scenarios):
             rows = [line for line in thinking.splitlines() if row_start.match(line)]
             assert len(rows) == len(scenario.slate) + sum(len(own) for own in scenario.precedents.values())
     assert checked > 500
+
+
+def test_dead_end_derivations_exhaust_every_option(dead_end_scenarios):
+    for scenario in dead_end_scenarios:
+        derived = derive_audit(scenario)
+        total = 3 ** len(scenario.term_ids) * (1 + len(scenario.guards))
+        assert f"Step 6 - Minimal working amendment ({total} options;" in derived.thinking
+        assert derived.thinking.endswith("No option works.\nAmendment: none.")
+        counters = [
+            tuple(map(int, match)) for match in re.findall(r"^- (\d+)/(\d+) \(", derived.thinking, re.MULTILINE)
+        ]
+        assert counters == [(position, total) for position in range(1, total + 1)]
+        assert derived.answer["amendment"] is None
+        assert score_text(scenario, json.dumps(derived.answer)).total == pytest.approx(1.0)
+        assert build_sft_row(scenario)["messages"]
+
+
+def test_solvable_derivation_counters_stop_at_the_working_option(scenarios):
+    rows = [scenario for index, scenario in enumerate(scenarios["train"][:20]) if index % 10 != 9][:10]
+    for scenario in rows:
+        thinking = derive_audit(scenario).thinking
+        total = 3 ** len(scenario.term_ids) * (1 + len(scenario.guards))
+        counters = [tuple(map(int, match)) for match in re.findall(r"^- (\d+)/(\d+) \(", thinking, re.MULTILINE)]
+        assert counters == [(position, total) for position in range(1, len(counters) + 1)]
+        assert len(counters) <= total
+        assert thinking.count("  -> works.") == 1
+        assert thinking.rfind("  -> works.") > thinking.rfind(f"- {len(counters)}/{total} (")
 
 
 def test_sft_rows_render_under_gpt_oss_harmony_template(scenarios):

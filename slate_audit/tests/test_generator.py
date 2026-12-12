@@ -62,6 +62,16 @@ def test_train_draws_every_seen_term():
     assert drawn == {term.term_id for term in split_terms(DOMAINS["museum"], SPLITS["train"])}
 
 
+def test_dead_end_indices_only_in_train_and_val(scenarios):
+    for split in ("train", "val"):
+        rows = [*scenarios[split], *(generate(split, index) for index in range(40, 60))]
+        for index, scenario in enumerate(rows):
+            assert bool(audit.solve(scenario).working_amendments) == (index % 10 != 9)
+    for split in ("test_id", "test_term", "test_ood"):
+        rows = [*scenarios[split], *(generate(split, index) for index in range(40, 60))]
+        assert all(audit.solve(scenario).working_amendments for scenario in rows)
+
+
 def test_seed_ranges_cannot_overlap():
     with pytest.raises(ValueError, match="outside a split"):
         generate("train", -1)
