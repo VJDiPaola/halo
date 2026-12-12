@@ -1,5 +1,5 @@
-"""Modal jobs for Slate Audit on Halo's Blackwell image: `check`, `train_sft`, `eval_1gpu`, `eval_8gpu` and
-`eval_served`.
+"""Modal jobs for Slate Audit on Halo's images: `check`, `train_sft`, `publish_checkpoint`, `eval_1gpu`,
+`eval_8gpu` and `eval_served`.
 
 Run from the root of the checkout, which is mounted over the image's own Halo as `whitehalo launch` mounts it:
 
@@ -12,8 +12,6 @@ import json
 import os
 import subprocess
 import sys
-import time
-import urllib.request
 from pathlib import Path
 
 import modal
@@ -51,7 +49,7 @@ VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1"
 serve_image = (
     modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
-    .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": "/mnt/halo/hf"})
+    .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": "/mnt/halo/hf", "PYTHONPATH": "/workspace"})
     .add_local_dir("jinja-templates", remote_path="/workspace/jinja-templates")
     .add_local_dir("slate_audit", remote_path="/workspace/slate_audit", ignore=["**/__pycache__"])
 )
@@ -120,10 +118,10 @@ def check() -> str:
 @app.function(**_FUNCTION, gpu="B200:8", cpu=32, memory=262144, timeout=6 * 3600)
 def train_sft(
     run_name: str = "gptoss-20b-sft",
-    train_count: int = 2400,
+    train_count: int = 9600,
     val_count: int = 200,
     max_steps: int = 0,
-    num_train_epochs: float = 2.0,
+    num_train_epochs: float = 1.0,
     learning_rate: float = 1.0e-4,
     test_size: float = 0.02,
 ) -> str:
@@ -168,6 +166,31 @@ def train_sft(
             }
         )
     )
+
+
+@app.function(**_FUNCTION, cpu=8, memory=32768, timeout=3 * 3600)
+def publish_checkpoint(checkpoint: str, repo_id: str, private: bool = True) -> str:
+    """Uploads a checkpoint directory on the Volume to a HuggingFace model repository, without the trainer's
+    placeholder README and its scheduler state."""
+    from huggingface_hub import HfApi  # noqa: PLC0415
+
+    volume.reload()
+    folder = Path(checkpoint)
+    if not folder.is_dir() or not (folder / "config.json").is_file():
+        raise ValueError(f"checkpoint directory with config.json not found: {checkpoint}")
+    api = HfApi()
+    api.create_repo(repo_id, repo_type="model", private=private, exist_ok=True)
+    api.upload_folder(
+        folder_path=checkpoint,
+        repo_id=repo_id,
+        repo_type="model",
+        commit_message=f"Upload {folder.name}",
+        ignore_patterns=["README.md", "scheduler.pt"],
+    )
+    files = sorted(
+        (sibling.rfilename, sibling.size) for sibling in api.model_info(repo_id, files_metadata=True).siblings
+    )
+    return _report(json.dumps({"repo_id": repo_id, "private": private, "files": files}))
 
 
 def _run_eval(
@@ -244,52 +267,29 @@ def eval_served(
     """Serves `model` with vLLM on one B200 and scores it through the OpenAI-compatible endpoint."""
     volume.reload()
     _enter_workspace()
+    from slate_audit.evaluate import served_model  # noqa: PLC0415
+
     out_dir = VOLUME_PATH / "eval"
-    server_command = [
-        *("vllm", "serve", model, "--host", "127.0.0.1", "--port", "8000"),
-        *("--chat-template", "/workspace/jinja-templates/gpt-oss/gpt-oss-harmony.jinja"),
-        *("--max-model-len", str(max_model_len), "--gpu-memory-utilization", "0.90"),
-    ]
-    server = subprocess.Popen(server_command)
     summaries = []
     try:
-        started = time.time()
-        deadline = started + 30 * 60
-        while True:
-            if server.poll() is not None:
-                raise RuntimeError(f"vLLM exited with status {server.returncode} before becoming healthy")
-            try:
-                with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5) as response:
-                    if response.status == 200:
-                        break
-            except OSError:
-                pass
-            if time.time() >= deadline:
-                raise TimeoutError("vLLM did not become healthy within 30 minutes")
-            time.sleep(5)
-        sys.stdout.write(f"vLLM healthy after {time.time() - started:.1f}s\n")
-        sys.stdout.flush()
-
-        for seed_text in (part.strip() for part in seeds.split(",") if part.strip()):
-            seed = int(seed_text)
-            command = [
-                *("python", "-m", "slate_audit.evaluate", f"--model={model}"),
-                *("--base_url=http://127.0.0.1:8000/v1", "--raw_harmony", f"--splits={splits}"),
-                *(f"--count={count}", f"--offset={offset}", f"--seed={seed}", f"--temperature={temperature}"),
-                *(f"--max_tokens={max_tokens}", f"--max_workers={max_workers}", f"--timeout={request_timeout}"),
-                *(f"--output_dir={out_dir}", f"--tag={tag}"),
-            ]
-            subprocess.run(command, cwd="/workspace", check=True)
-            stem = f"{model.strip('/').replace('/', '__').replace(':', '_')}-seed{seed}{tag}"
-            summaries.append(json.loads((out_dir / f"{stem}.summary.json").read_text(encoding="utf-8")))
+        with served_model(
+            model,
+            chat_template="/workspace/jinja-templates/gpt-oss/gpt-oss-harmony.jinja",
+            max_model_len=max_model_len,
+        ) as base_url:
+            for seed_text in (part.strip() for part in seeds.split(",") if part.strip()):
+                seed = int(seed_text)
+                command = [
+                    *("python", "-m", "slate_audit.evaluate", f"--model={model}"),
+                    *(f"--base_url={base_url}", "--raw_harmony", f"--splits={splits}"),
+                    *(f"--count={count}", f"--offset={offset}", f"--seed={seed}", f"--temperature={temperature}"),
+                    *(f"--max_tokens={max_tokens}", f"--max_workers={max_workers}", f"--timeout={request_timeout}"),
+                    *(f"--output_dir={out_dir}", f"--tag={tag}"),
+                ]
+                subprocess.run(command, cwd="/workspace", check=True)
+                stem = f"{model.strip('/').replace('/', '__').replace(':', '_')}-seed{seed}{tag}"
+                summaries.append(json.loads((out_dir / f"{stem}.summary.json").read_text(encoding="utf-8")))
     finally:
-        if server.poll() is None:
-            server.terminate()
-            try:
-                server.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
         volume.commit()
     return _report(json.dumps(summaries))
 

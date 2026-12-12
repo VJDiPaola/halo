@@ -4,6 +4,7 @@
 
 The model is loaded with Halo's own loader, one copy per visible GPU, each generating its share of the scenarios.
 `--base_url` scores a served model through an OpenAI-compatible endpoint instead.
+`--serve` starts that server here with vLLM.
 `--raw_harmony` asks the server to keep special tokens so harmony channels are split here.
 Results go to `--output_dir`, outside the repository tree by default.
 """
@@ -11,15 +12,17 @@ Results go to `--output_dir`, outside the repository tree by default.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import mean
@@ -67,6 +70,51 @@ def split_harmony_channels(raw_text: str) -> tuple[str, str]:
         reasoning = raw_text.replace(_HARMONY_ANALYSIS, "").replace("<|start|>assistant", "")
         return "", _strip_harmony_stops(reasoning)
     return _strip_harmony_stops(raw_text.removeprefix("<|message|>")), ""
+
+
+@contextlib.contextmanager
+def served_model(
+    model: str, *, chat_template: str, max_model_len: int, port: int = 8000, startup_timeout: float = 1800.0
+) -> Iterator[str]:
+    """Serves `model` with `vllm serve` on this machine and yields the server's `/v1` address; the server is
+    stopped on exit."""
+    if shutil.which("vllm") is None:
+        raise RuntimeError(
+            "--serve needs the vllm command of Halo's vLLM image; without --serve the model is loaded with Halo's loader"
+        )
+    server = subprocess.Popen(
+        [
+            *("vllm", "serve", model, "--host", "127.0.0.1", "--port", str(port)),
+            *("--chat-template", chat_template),
+            *("--max-model-len", str(max_model_len), "--gpu-memory-utilization", "0.90"),
+        ]
+    )
+    try:
+        started = time.time()
+        deadline = started + startup_timeout
+        while True:
+            if server.poll() is not None:
+                raise RuntimeError(f"vLLM exited with status {server.returncode} before becoming healthy")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as response:
+                    if response.status == 200:
+                        break
+            except OSError:
+                pass
+            if time.time() >= deadline:
+                raise TimeoutError(f"vLLM did not become healthy within {startup_timeout} seconds")
+            time.sleep(5)
+        sys.stderr.write(f"vLLM healthy after {time.time() - started:.1f}s\n")
+        sys.stderr.flush()
+        yield f"http://127.0.0.1:{port}/v1"
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
 
 
 def _scenario_of(payload: dict[str, Any]) -> Scenario:
@@ -316,6 +364,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--trust_remote_code", action="store_true")
     parser.add_argument("--base_url", default="", help="score a served model at this OpenAI-compatible endpoint")
     parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="serve --model with vLLM on this machine and score it through that server; needs Halo's vLLM image",
+    )
+    parser.add_argument(
+        "--chat_template",
+        default="jinja-templates/gpt-oss/gpt-oss-harmony.jinja",
+        help="chat template of the --serve server",
+    )
+    parser.add_argument("--max_model_len", type=int, default=65536, help="context length of the --serve server")
+    parser.add_argument(
         "--raw_harmony",
         action="store_true",
         help="with --base_url, ask the server to keep special tokens so the reply is split by its harmony channels here",
@@ -326,7 +385,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output_dir", type=Path, default=Path("/tmp/slate_audit_eval"))
     parser.add_argument("--tag", default="", help="suffix for the output file names, to keep runs apart")
     parser.add_argument("--shard", default="", help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.serve and args.base_url:
+        parser.error("--serve cannot be used together with --base_url")
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -338,7 +400,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     stem = f"{args.model.strip('/').replace('/', '__').replace(':', '_')}-seed{args.seed}{args.tag}"
 
     started = time.time()
-    rows = _evaluate_http(items, args) if args.base_url else _evaluate_local(items, args, stem, raw_argv)
+    if args.serve:
+        with served_model(args.model, chat_template=args.chat_template, max_model_len=args.max_model_len) as base_url:
+            args.base_url = base_url
+            rows = _evaluate_http(items, args)
+    else:
+        rows = _evaluate_http(items, args) if args.base_url else _evaluate_local(items, args, stem, raw_argv)
     if rows is None:
         return
     summary = {**summarize_rows(rows, splits, args), "wall_seconds": round(time.time() - started, 1)}
