@@ -1,0 +1,27 @@
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.WindowsSelectorEventLoopPolicy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+✓ Initialized. View run at 
+https://modal.com/apps/vjdipaola/main/ap-rguKDtCNIkW1FWQMm2rKCb
+✓ Created objects.
+├── 🔨 Created mount 
+│   C:\Users\vince\Project_Codespaces\halo_hack\slate_audit\modal_app.py
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\slate_audit
+├── 🔨 Created mount 
+│   C:\Users\vince\Project_Codespaces\halo_hack\jinja-templates
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\scripts
+├── 🔨 Created mount C:\Users\vince\Project_Codespaces\halo_hack\halo
+├── 🔨 Created function eval_served.
+├── 🔨 Created function check.
+├── 🔨 Created function train_sft.
+├── 🔨 Created function eval_1gpu.
+└── 🔨 Created function eval_8gpu.
+All checks passed!
+Running 33 items in this shard
+.................................                                        [100%]
+33 passed in 25.35s
+RESULT {"total_tokens": 4522, "trained_tokens": 1941}
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/vjdipaola/main/ap-rguKDtCNIkW1FWQMm2rKCb
