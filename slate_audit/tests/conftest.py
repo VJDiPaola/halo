@@ -18,3 +18,9 @@ def scenarios():
 def solutions(scenarios):
     """The resolver output for every fixture scenario."""
     return {split: [solve(scenario) for scenario in rows] for split, rows in scenarios.items()}
+
+
+@pytest.fixture(scope="session")
+def dead_end_scenarios():
+    """The first ten dead-end train scenarios, generated once."""
+    return [generate("train", index) for index in range(9, 100, 10)]

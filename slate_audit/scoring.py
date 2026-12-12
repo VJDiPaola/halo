@@ -49,14 +49,19 @@ def _readings(predicted: frozenset[str] | None, gold: tuple[str, ...]) -> float:
 
 
 def score_answer(scenario: Scenario, answer: Answer | None) -> Score:
-    """Each part is in [0, 1]; the total is their weighted sum. A reply with no answer object scores 0."""
+    """Each part is in [0, 1]; the total is their weighted sum. A reply with no answer object scores 0.
+
+    A null amendment is right exactly when no amendment works.
+    """
     if answer is None:
         return Score(0.0, dict.fromkeys(WEIGHTS, 0.0), parsed=False)
     solution = solve(scenario)
     teams = scenario.teams
     slate = frozenset(item_id for item_id, _ in scenario.slate)
     amendment = 0.0
-    if answer.amendment is not None:
+    if not solution.working_amendments:
+        amendment = float(answer.amendment is None)
+    elif answer.amendment is not None:
         minimal = {(frozenset(labels), safeguard) for labels, safeguard in solution.minimal_amendments}
         working = {(frozenset(labels), safeguard) for labels, safeguard in solution.working_amendments}
         if answer.amendment in minimal:

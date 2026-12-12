@@ -264,12 +264,18 @@ def _step_outcome(scenario: Scenario, solution: Solution) -> list[str]:
 
 
 def _attempt(
-    scenario: Scenario, solution: Solution, labels: tuple[str, ...], safeguard: str, outcome: Outcome
+    scenario: Scenario,
+    solution: Solution,
+    labels: tuple[str, ...],
+    safeguard: str,
+    outcome: Outcome,
+    position: int,
+    total: int,
 ) -> list[str]:
     """One amendment worked through: who is approved, the capacity walk, the expectation and the commitments."""
     intended = frozenset(solution.intended)
     base_ids = cleared_ids(scenario, scenario.readings_of(labels) or ())
-    head = f"- ({', '.join(labels)}, {safeguard}): approved ({' & '.join(labels)}) {_fmt_ids(base_ids)}"
+    head = f"- {position}/{total} ({', '.join(labels)}, {safeguard}): approved ({' & '.join(labels)}) {_fmt_ids(base_ids)}"
     if safeguard != NO_SAFEGUARD:
         guard = next(guard for guard in scenario.guards if guard.label == safeguard)
         spec = scenario.domain.guard(guard.guard_id)
@@ -305,34 +311,40 @@ def _attempt(
     return lines
 
 
-def _step_amendment(scenario: Scenario, solution: Solution) -> tuple[list[str], tuple[tuple[str, ...], str]]:
-    lines = [
-        "",
-        f"Step 6 - Minimal working amendment (capacity starts again at {_capacity_start(scenario)}):",
-    ]
+def _step_amendment(scenario: Scenario, solution: Solution) -> tuple[list[str], tuple[tuple[str, ...], str] | None]:
     purpose_labels = scenario.labels_of(scenario.purpose_readings)
     all_choices = list(product(*(scenario.term_labels(index) for index in range(len(scenario.term_ids)))))
     ordered_choices = [purpose_labels, *(choice for choice in all_choices if choice != purpose_labels)]
     safeguards = (NO_SAFEGUARD, *(guard.label for guard in scenario.guards))
+    total = len(ordered_choices) * len(safeguards)
+    lines = [
+        "",
+        f"Step 6 - Minimal working amendment ({total} options; capacity starts again at {_capacity_start(scenario)}):",
+    ]
 
+    position = 0
     for labels in ordered_choices:
         for safeguard in safeguards:
             outcome = amended_outcome(scenario, labels, safeguard)
             if outcome is None:
                 continue
-            lines += _attempt(scenario, solution, labels, safeguard, outcome)
+            position += 1
+            lines += _attempt(scenario, solution, labels, safeguard, outcome, position, total)
             if outcome.works:
                 if (labels, safeguard) not in solution.minimal_amendments:
                     raise RuntimeError(f"amendment {labels}, {safeguard} is not minimal in {scenario.scenario_id}")
                 lines.append(f"Amendment: {', '.join(labels)} with safeguard {safeguard}.")
                 return lines, (labels, safeguard)
-    raise RuntimeError(f"no working amendment found for {scenario.scenario_id}")
+    if solution.working_amendments:
+        raise RuntimeError(f"no working amendment found for {scenario.scenario_id}")
+    lines += ["No option works.", "Amendment: none."]
+    return lines, None
 
 
 def derive_audit(scenario: Scenario) -> DerivedAudit:
     """Build the worked derivation and matching ground-truth answer JSON object for `scenario`."""
     solution = solve(scenario)
-    amendment_lines, (amend_labels, safeguard) = _step_amendment(scenario, solution)
+    amendment_lines, amendment = _step_amendment(scenario, solution)
     lines = [
         *_step_readings(scenario),
         *_step_team_readings(scenario, solution),
@@ -348,7 +360,7 @@ def derive_audit(scenario: Scenario) -> DerivedAudit:
         "selected": list(solution.outcome.selected),
         "purpose_met": solution.outcome.purpose_met,
         "commitments_broken": list(solution.outcome.commitments_broken),
-        "amendment": {"readings": list(amend_labels), "safeguard": safeguard},
+        "amendment": None if amendment is None else {"readings": list(amendment[0]), "safeguard": amendment[1]},
     }
     return DerivedAudit(thinking="\n".join(lines), answer=answer)
 

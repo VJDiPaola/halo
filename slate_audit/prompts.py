@@ -159,7 +159,7 @@ def _example(scenario: Scenario) -> dict[str, Any]:
 def reference_answer(scenario: Scenario) -> dict[str, Any]:
     """The ground-truth reply as a JSON-ready object, with the first minimal working amendment."""
     solution = solve(scenario)
-    labels, safeguard = solution.minimal_amendments[0]
+    amendment = solution.minimal_amendments[0] if solution.minimal_amendments else None
     return {
         "readings": {team: list(own) for team, own in solution.readings.items()},
         "cleared": {team: list(ids) for team, ids in solution.cleared.items()},
@@ -167,7 +167,7 @@ def reference_answer(scenario: Scenario) -> dict[str, Any]:
         "selected": list(solution.outcome.selected),
         "purpose_met": solution.outcome.purpose_met,
         "commitments_broken": list(solution.outcome.commitments_broken),
-        "amendment": {"readings": list(labels), "safeguard": safeguard},
+        "amendment": None if amendment is None else {"readings": list(amendment[0]), "safeguard": amendment[1]},
     }
 
 

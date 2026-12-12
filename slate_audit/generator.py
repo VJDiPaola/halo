@@ -38,13 +38,14 @@ class SplitSpec:
     first_seed: int
     terms: Literal["seen", "held_out", "all"]
     institutions: Literal["train", "eval"]
+    dead_end_every: int = 0
 
 
 SPLITS = {
     spec.name: spec
     for spec in (
-        SplitSpec("train", ("museum",), 100_000, "seen", "train"),
-        SplitSpec("val", ("museum",), 200_000, "seen", "train"),
+        SplitSpec("train", ("museum",), 100_000, "seen", "train", dead_end_every=10),
+        SplitSpec("val", ("museum",), 200_000, "seen", "train", dead_end_every=10),
         SplitSpec("test_id", ("museum",), 300_000, "seen", "eval"),
         SplitSpec("test_term", ("museum",), 400_000, "held_out", "eval"),
         SplitSpec("test_ood", ("procurement", "grants"), 500_000, "all", "eval"),
@@ -177,6 +178,7 @@ def _attempt(
     terms: tuple[Term, ...],
     spec: SplitSpec,
     needs_safeguard: bool,
+    dead_end: bool,
     scenario_id: str,
     seed: int,
 ) -> Scenario | None:
@@ -249,7 +251,10 @@ def _attempt(
     solution = solve(scenario)
     purpose_alone_works = (scenario.labels_of(purpose), NO_SAFEGUARD) in solution.working_amendments
     options = (len(guards) + 1) * math.prod(len(order) for order in orders)
-    if purpose_alone_works == needs_safeguard or not 1 <= len(solution.working_amendments) <= options // 3:
+    if dead_end:
+        if solution.working_amendments:
+            return None
+    elif purpose_alone_works == needs_safeguard or not 1 <= len(solution.working_amendments) <= options // 3:
         return None
 
     precedents: dict[str, tuple[Precedent, ...]] = {}
@@ -284,7 +289,8 @@ def generate(split: str, index: int) -> Scenario:
     """Scenario `index` of a split. The same (split, index) always gives the same scenario.
 
     The terms and whether the scenario needs a safeguard are drawn once, before the retries, so that neither is
-    drawn less often for being rejected more often.
+    drawn less often for being rejected more often. In a train or validation split every tenth index is a dead end:
+    a scenario whose amendment search has no working option.
     """
     spec = SPLITS[split]
     if not 0 <= index < SEEDS_PER_SPLIT:
@@ -294,8 +300,9 @@ def generate(split: str, index: int) -> Scenario:
     rng = random.Random(f"slate-audit/2/{domain.domain_id}/{seed}")
     terms = _draw_terms(rng, domain, spec)
     needs_safeguard = rng.random() < SAFEGUARD_SHARE
+    dead_end = bool(spec.dead_end_every) and index % spec.dead_end_every == spec.dead_end_every - 1
     for _ in range(MAX_ATTEMPTS):
-        scenario = _attempt(rng, domain, terms, spec, needs_safeguard, f"{split}-{seed}", seed)
+        scenario = _attempt(rng, domain, terms, spec, needs_safeguard, dead_end, f"{split}-{seed}", seed)
         if scenario is not None:
             return scenario
     raise RuntimeError(f"no valid scenario for {split} index {index} in {MAX_ATTEMPTS} attempts")
