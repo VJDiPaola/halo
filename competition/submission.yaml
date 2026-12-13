@@ -31,10 +31,10 @@ track: "ft-gpt-oss"
 partner_tracks: [modal]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Slate Audit: gpt-oss-20b learns to audit how teams read an undefined policy term, with transfer to an unseen term and two unseen domains"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Adds slate_audit/, a package beside Halo; no file under halo/ changes. It holds a seeded generator of policy-audit scenarios (a policy with one or two undefined terms, each reviewing team's past decisions, a slate of candidates, capacity limits, board commitments, amendment options), a resolver that computes the exact answer, a chance-corrected scorer, a writer of worked derivations, a Halo SFT recipe for gpt-oss-20b (LoRA on attention and experts at EP8) and a one-command evaluation. The model trains on synthetic museum acquisition scenarios only and is scored on three held-out splits: museum scenarios with the training terms, museum scenarios with a term held out of training, and procurement and grant scenarios, two domains held out entirely. The mean score over the three goes from 0.6088 for the base model to 0.905, the fine-tuned model has no reply cut off at the token cap, and its gain holds on the held-out term and domains."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "85b2d5569cf63d621ebe72243f0675e353854675"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --count 5 --seed 0 --num_gpus 1"       # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "B200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 6     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,27 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "Slate Audit score: mean over the splits test_id, test_term and test_ood of the mean per-scenario score"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "score from 0 to 1"
+  baseline: 0.6088    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.905       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "baseline is the base model unsloth/gpt-oss-20b-BF16 and value is VDiPaola/gpt-oss-20b-slate-audit, each the mean of 3 runs with sampling seeds 0, 1 and 2 on the same 300 scenarios (100 per split, offset 0), temperature 0.2, top-p 0.95, 16384-token cap; a reply cut off at the cap scores 0. Both were measured on Modal through vLLM on one B200 in Halo's vLLM image vllm-0.32.0-1.3.1, with finetune.eval_command plus --serve --raw_harmony --max_workers 96 --timeout 3600. seed is the training seed of the recipe."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "test_id: museum, terms used in training, mean of 3 seeds", baseline: 0.6482, value: 0.987}
+    - {label: "test_term: museum, term held out of training, mean of 3 seeds", baseline: 0.5468, value: 0.8574}
+    - {label: "test_ood: procurement and grants, mean of 3 seeds", baseline: 0.6314, value: 0.8706}
+    - {label: "headline, sampling seed 0", baseline: 0.6222, value: 0.9023}
+    - {label: "headline, sampling seed 1", baseline: 0.6362, value: 0.9101}
+    - {label: "headline, sampling seed 2", baseline: 0.568, value: 0.9026}
+    - {label: "headline on 300 fresh scenarios (offset 3000), sampling seed 0, 1 run each", baseline: 0.6188, value: 0.8893}
+    - {label: "headline of the earlier third model, same conditions as the headline", baseline: 0.6088, value: 0.8278}
+    - {label: "run.command: 15 scenarios, Halo's loader on one B200, sampling seed 0, 1 run each", baseline: 0.4352, value: 0.9396}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +111,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
+  recipe: "slate_audit/configs/gptoss_20b_sft.yaml"            # path of the Halo config you trained with
+  command: "python -m modal run slate_audit/modal_app.py::train_sft --run-name gptoss-20b-sft-v4 --train-count 9600 --num-train-epochs 1"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/VDiPaola/slate-audit-sft"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "slate_audit/dataset.py"      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/VDiPaola/slate-audit-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,8 +129,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
-  url: ""           # where to look at what you built, for example a demo
+  used: "Modal ran every GPU job: SFT of gpt-oss-20b in Halo's Blackwell image on 8 B200s (four full runs, one interrupted run, smoke tests) and every evaluation on one B200 (Halo's vLLM image for the reported numbers, Halo's loader for dev checks and the run.command check). The jobs are in slate_audit/modal_app.py."          # which partner platforms you used, and for what
+  url: "https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -155,10 +164,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: ["runs/final_eval", "runs/submission_checks", "runs/sft_v4_dev", "runs/served_dev", "runs/sft_v3_dev", "runs/sft_v2_dev", "runs/sft_v1_dev", "runs/pilot_v2b", "runs/pilot_v2", "runs/baseline"]       # paths with logs, traces or profiles
+agents: [{name: "Devin", model: "Fusion (Claude Fable 5.2 High + SWE-2.1 Medium)"}]          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "run.command scores the published model on 5 scenarios per split with Halo's loader on one GPU; with --model unsloth/gpt-oss-20b-BF16 it scores the base model, which took 15 minutes. slate_audit/ is new in this submission and no Halo file changes, so the command has nothing to run on the base commit: the baseline of every number here is the base model, not the base commit. finetune.eval_command loads the model with Halo's loader on every visible GPU and is slow: the third model took 1773 s for 72 scenarios on one B200 at an 8192-token cap. The reported numbers were measured with the same command plus --serve --raw_harmony --max_workers 96 --timeout 3600 in Halo's vLLM image, where one seed of 300 scenarios took 109 to 122 s for the fine-tuned model and 453 to 466 s for the base model once the server was up. The two paths were compared once, on the third model and 72 dev scenarios: 0.827 with Halo's loader and 0.807 through vLLM, a paired difference of 0.020 with a 95% bootstrap interval of -0.013 to 0.055. No model generated any training or evaluation data: a seeded generator writes each scenario, a resolver computes its answer and code writes the derivation, so finetune.generated_with is empty. finetune.command is the Modal job as it was run: it writes the rows with slate_audit/dataset.py and runs torchrun --nproc_per_node=8 scripts/training/sft.py on the recipe with --test_size=0.02, so 9408 rows train and 192 are held out for the loss curve. The recipe names the same rows on HuggingFace; the run read them from a local file with the same bytes, and loading them from HuggingFace was not run. The evaluation generates its scenarios from their seeds; the HuggingFace evaluation dataset holds the same 300. Model choices were made on dev scenarios at offsets 1000 and 2000 of the evaluation seed ranges. Earlier models and pilots are under runs/ with their logs. Modal's billing report showed 115.73 USD for the whole project on Dec 13."           # free form: anything else the judges should know
+limitations: "The scenarios are synthetic and rule-based, and the model was not tested on real policy documents. Transfer was measured on one held-out museum term and two other domains. The fine-tuned model answers that no amendment works on 88 of its 900 test replies, though every test scenario has one, and on the held-out term it gets at least one team's reading wrong in 119 of 300 replies. The change of the fourth training run (training scenarios where no amendment works) was chosen after reading the third model's cut-off replies on the test scenarios. The choice between the third and fourth models was made on 180 separate dev scenarios, and the fresh-scenario point was measured once, after all choices. The base model loses part of its score to the 16384-token cap: 230 of its 900 replies were cut off, against none of the fine-tuned model's. A larger cap was tried only in a pilot on a hosted endpoint. The reported numbers come from the vLLM path. The submitted model was scored with Halo's loader only on the 15 scenarios of run.command. Training needs one node of 8 GPUs at expert parallelism 8; no other layout or GPU type was run. Only gpt-oss-20b was trained."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

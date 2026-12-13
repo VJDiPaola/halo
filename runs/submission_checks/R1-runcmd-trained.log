@@ -1,0 +1,383 @@
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.WindowsSelectorEventLoopPolicy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+C:\Users\vince\AppData\Roaming\Python\Python314\site-packages\modal\_utils\async_utils.py:45: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+  asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+✓ Initialized. View run at 
+https://modal.com/apps/vjdipaola/main/ap-ceRwXQntEOvOXvQewNyzIG
+Building image im-VxNTTGaYg5slT29vlQdQwC
+
+=> Step 0: FROM base
+
+=> Step 1: ENV VLLM_SERVER_DEV_MODE=0
+
+=> Step 2: ENV HF_HOME=/mnt/halo/hf
+
+=> Step 3: ENV PYTHONPATH=/workspace
+Saving image...
+Image saved, took 3.48s
+
+Built image im-VxNTTGaYg5slT29vlQdQwC in 7.95s
+
+
+✓ Created objects.
+├── 🔨 Created mount 
+│   C:\Users\vince\AppData\Local\Temp\halo_clean\slate_audit\modal_app.py
+├── 🔨 Created mount C:\Users\vince\AppData\Local\Temp\halo_clean\slate_audit
+├── 🔨 Created mount 
+│   C:\Users\vince\AppData\Local\Temp\halo_clean\jinja-templates
+├── 🔨 Created mount C:\Users\vince\AppData\Local\Temp\halo_clean\scripts
+├── 🔨 Created mount C:\Users\vince\AppData\Local\Temp\halo_clean\halo
+├── 🔨 Created function check.
+├── 🔨 Created function train_sft.
+├── 🔨 Created function publish_checkpoint.
+├── 🔨 Created function eval_1gpu.
+├── 🔨 Created function eval_8gpu.
+└── 🔨 Created function eval_served.
+[INFO|configuration_utils.py:1037] 2026-12-13 06:46:14,685 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--VDiPaola--gpt-oss-20b-slate-audit/snapshots/ae9b4e16424be207a8c76d3f8deea6be4dbaffe1/config.json
+[INFO|configuration_utils.py:1109] 2026-12-13 06:46:14,686 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "dtype": "bfloat16",
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": false,
+  "vocab_size": 201088
+}
+
+[INFO|configuration_utils.py:1037] 2026-12-13 06:46:18,903 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--VDiPaola--gpt-oss-20b-slate-audit/snapshots/ae9b4e16424be207a8c76d3f8deea6be4dbaffe1/config.json
+[INFO|configuration_utils.py:1109] 2026-12-13 06:46:18,904 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "dtype": "bfloat16",
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": false,
+  "vocab_size": 201088
+}
+
+[INFO|modeling_utils.py:764] 2026-12-13 06:46:20,592 >> loading weights file model.safetensors from cache at /mnt/halo/hf/hub/models--VDiPaola--gpt-oss-20b-slate-audit/snapshots/ae9b4e16424be207a8c76d3f8deea6be4dbaffe1/model.safetensors.index.json
+
+[1AFetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]
+[1AFetching 9 files:  11%|█         | 1/9 [00:34<04:35, 34.44s/it]
+[1AFetching 9 files:  22%|██▏       | 2/9 [00:38<01:55, 16.45s/it]
+[1AFetching 9 files:  33%|███▎      | 3/9 [00:40<00:59,  9.92s/it]
+[1AFetching 9 files:  44%|████▍     | 4/9 [00:42<00:34,  6.83s/it]
+[1AFetching 9 files:  56%|█████▌    | 5/9 [00:47<00:24,  6.11s/it]
+[1AFetching 9 files:  67%|██████▋   | 6/9 [00:51<00:15,  5.32s/it]
+[1AFetching 9 files:  78%|███████▊  | 7/9 [00:51<00:07,  3.63s/it]
+[1AFetching 9 files: 100%|██████████| 9/9 [00:51<00:00,  1.94s/it]
+[1AFetching 9 files: 100%|██████████| 9/9 [00:51<00:00,  5.73s/it]
+[INFO|configuration_utils.py:1154] 2026-12-13 06:47:12,278 >> Generate config GenerationConfig {
+  "eos_token_id": 200002,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "pad_token_id": 199999,
+  "use_cache": false
+}
+
+
+[1ALoading weights:   0%|          | 0/411 [00:00<?, ?it/s]
+[1ALoading weights:   0%|          | 1/411 [00:00<00:45,  9.04it/s]
+[1ALoading weights:   1%|          | 4/411 [00:00<00:25, 16.17it/s]
+[1ALoading weights:   2%|▏         | 10/411 [00:00<00:12, 33.00it/s]
+[1ALoading weights:   6%|▌         | 23/411 [00:00<00:06, 58.16it/s]
+[1ALoading weights:   9%|▉         | 37/411 [00:00<00:05, 72.17it/s]
+[1ALoading weights:  14%|█▍        | 57/411 [00:00<00:03, 98.25it/s]
+[1ALoading weights:  18%|█▊        | 74/411 [00:00<00:03, 109.74it/s]
+[1ALoading weights:  22%|██▏       | 91/411 [00:01<00:02, 111.81it/s]
+[1ALoading weights:  26%|██▌       | 106/411 [00:01<00:02, 113.16it/s]
+[1ALoading weights:  30%|███       | 124/411 [00:01<00:02, 115.60it/s]
+[1ALoading weights:  34%|███▍      | 141/411 [00:01<00:02, 108.26it/s]
+[1ALoading weights:  39%|███▊      | 159/411 [00:01<00:02, 115.84it/s]
+[1ALoading weights:  43%|████▎     | 175/411 [00:01<00:02, 107.27it/s]
+[1ALoading weights:  47%|████▋     | 193/411 [00:02<00:02, 102.61it/s]
+[1ALoading weights:  51%|█████     | 210/411 [00:02<00:01, 109.45it/s]
+[1ALoading weights:  55%|█████▌    | 227/411 [00:02<00:01, 116.22it/s]
+[1ALoading weights:  59%|█████▉    | 244/411 [00:02<00:01, 115.55it/s]
+[1ALoading weights:  64%|██████▎   | 261/411 [00:02<00:01, 120.05it/s]
+[1ALoading weights:  68%|██████▊   | 278/411 [00:02<00:01, 123.31it/s]
+[1ALoading weights:  72%|███████▏  | 295/411 [00:02<00:00, 127.81it/s]
+[1ALoading weights:  75%|███████▌  | 310/411 [00:02<00:00, 117.63it/s]
+[1ALoading weights:  80%|███████▉  | 327/411 [00:03<00:00, 119.47it/s]
+[1ALoading weights:  84%|████████▍ | 346/411 [00:03<00:00, 126.17it/s]
+[1ALoading weights:  88%|████████▊ | 362/411 [00:03<00:00, 120.05it/s]
+[1ALoading weights:  92%|█████████▏| 380/411 [00:03<00:00, 127.16it/s]
+[1ALoading weights:  96%|█████████▌| 395/411 [00:03<00:00, 117.66it/s]
+[1ALoading weights: 100%|██████████| 411/411 [00:03<00:00, 112.31it/s]
+[INFO|configuration_utils.py:1110] 2026-12-13 06:47:17,981 >> loading configuration file generation_config.json from cache at /mnt/halo/hf/hub/models--VDiPaola--gpt-oss-20b-slate-audit/snapshots/ae9b4e16424be207a8c76d3f8deea6be4dbaffe1/generation_config.json
+[INFO|configuration_utils.py:1154] 2026-12-13 06:47:17,981 >> Generate config GenerationConfig {
+  "bos_token_id": 199998,
+  "do_sample": true,
+  "eos_token_id": [
+    200002,
+    199999,
+    200012
+  ],
+  "pad_token_id": 199999
+}
+
+[INFO|logging.py:355] 2026-12-13 06:47:25,550 >> We will be switching to 'batched_mm' for the decoding stage as it is much more performant than 'grouped_mm' on smaller inputs. If you experience any issues with this, please open an issue on the Hugging Face Transformers GitHub repository.
+shard 0/1: 15/15 scenarios, last batch 251s
+{
+  "model": "VDiPaola/gpt-oss-20b-slate-audit",
+  "eval_data": "generate",
+  "splits": [
+    "test_id",
+    "test_term",
+    "test_ood"
+  ],
+  "count_per_split": 5,
+  "offset": 0,
+  "seed": 0,
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "headline_score": 0.9396296296296296,
+  "completion_tokens_total": 45102,
+  "by_split": {
+    "test_id": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 1.0,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 1.0
+      },
+      "completion_tokens_mean": 2838.4
+    },
+    "test_term": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.935,
+      "parts": {
+        "readings": 0.9,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 2779.6
+    },
+    "test_ood": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.8838888888888888,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 0.9666666666666667,
+        "serves_purpose": 1.0,
+        "selected": 0.8444444444444444,
+        "outcome": 0.8,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 3402.4
+    }
+  },
+  "wall_seconds": 344.7
+}
+RESULT {
+  "model": "VDiPaola/gpt-oss-20b-slate-audit",
+  "eval_data": "generate",
+  "splits": [
+    "test_id",
+    "test_term",
+    "test_ood"
+  ],
+  "count_per_split": 5,
+  "offset": 0,
+  "seed": 0,
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "headline_score": 0.9396296296296296,
+  "completion_tokens_total": 45102,
+  "by_split": {
+    "test_id": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 1.0,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 1.0
+      },
+      "completion_tokens_mean": 2838.4
+    },
+    "test_term": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.935,
+      "parts": {
+        "readings": 0.9,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 2779.6
+    },
+    "test_ood": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.8838888888888888,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 0.9666666666666667,
+        "serves_purpose": 1.0,
+        "selected": 0.8444444444444444,
+        "outcome": 0.8,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 3402.4
+    }
+  },
+  "wall_seconds": 344.7
+}
+
+Stopping app - local entrypoint completed.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/vjdipaola/main/ap-ceRwXQntEOvOXvQewNyzIG
