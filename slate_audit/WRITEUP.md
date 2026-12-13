@@ -160,13 +160,12 @@ Published: [model](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit),
 
 ## Platforms used
 
-- **Modal**: all GPU work. Four full training runs, one interrupted run and the smoke tests of gpt-oss-20b on
-  8 B200s in Halo's Blackwell image, and every evaluation: Halo's vLLM image on one B200 for the reported
-  numbers, Halo's loader on one B200 for the dev checks and the parity check. Modal's billing report shows $115.73 for the whole project.
-- **HuggingFace**: hosts the model and both datasets.
-- **OpenRouter**: six pilot runs of 60 scenarios each on hosted `openai/gpt-oss-20b`, which set the task's
-  difficulty before any GPU time was spent.
-- **Lovable**: this page.
+| Platform | What it was used for |
+|---|---|
+| Modal | All GPU work, $115.73 in total by Modal's billing report. Training gpt-oss-20b with Halo's Blackwell image on 8 B200s: four full runs (the last took 497 seconds of training), one interrupted run and the smoke tests. Every evaluation on one B200: Halo's vLLM image for the reported numbers, Halo's loader for the dev checks and the parity check. |
+| HuggingFace | Hosts the model and both datasets. |
+| OpenRouter | Six pilot runs of 60 scenarios each on hosted `openai/gpt-oss-20b`, which set the task's difficulty before any GPU time was spent. |
+| Lovable | Hosts this page. |
 
 ## Limits
 
