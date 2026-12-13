@@ -21,6 +21,8 @@ This model was made for the White Circle Halo Competition, track `ft-gpt-oss`. I
 fine-tuned with [Halo](https://github.com/whitecircle/halo) to audit how an institution applies a policy whose
 key terms are undefined.
 
+[Read the Slate Audit writeup](https://github.com/VJDiPaola/halo/blob/work/slate_audit/WRITEUP.md)
+
 ## What it does
 
 The prompt gives a policy clause, the board's purpose, the readings staff use for each undefined term, each
@@ -42,7 +44,7 @@ It reasons in the Harmony analysis channel and ends with one JSON object in the 
   attention projections and the expert projections, merged into the weights on save.
 - Data: 9,600 synthetic museum acquisition scenarios from
   [VDiPaola/slate-audit-sft](https://huggingface.co/datasets/VDiPaola/slate-audit-sft), each with a worked
-  derivation; the run held out 192 of them for its loss curve. No procurement or grant scenario and no scenario
+  derivation. Halo used 9,408 for training and held out 192 to track loss. No procurement or grant scenario and no scenario
   with the term "verified provenance" is in training.
 - Run: one epoch, 257 steps, learning rate 1e-4, rows up to 12,288 tokens, 8 B200 GPUs on Modal, 497 seconds
   of training.
@@ -53,7 +55,7 @@ It reasons in the Harmony analysis channel and ends with one JSON object in the 
 
 Mean of three seeds on 100 scenarios per split from
 [VDiPaola/slate-audit-eval](https://huggingface.co/datasets/VDiPaola/slate-audit-eval), temperature 0.2,
-16,384-token cap, score in [0, 1]. A reply cut off at the cap scores 0.
+top-p 0.95, 16,384-token cap, score in [0, 1]. All truncated replies lacked a scorable answer.
 
 | Split | Base | This model |
 |---|---|---|
@@ -62,25 +64,29 @@ Mean of three seeds on 100 scenarios per split from
 | Procurement and grants, held out entirely | 0.631 | 0.871 |
 | Mean of the three | 0.609 | 0.905 |
 
-The base model was cut off on 230 of 900 replies and this model on none. Replies average about 2,700 tokens
-against about 10,000 for the base.
+The base model hit the cap on 230 of 900 replies and this model on none. Mean completion length fell
+from 10,045 to 2,657 tokens. On the 670 pairs where the base finished, the scores were 0.8178 and 0.9103.
 
 ## Use
 
 Build the prompt with `slate_audit.prompts.render_prompt` and score a reply with `slate_audit.scoring.score_text`.
-To score the model on the test splits, run in the Halo image from the root of the fork:
+To reproduce the reported scores, run from the root of the `work` branch on one visible B200 in
+`public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1`.
 
 ```bash
-python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0
+python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0 \
+  --serve --raw_harmony --max_workers 96 --timeout 3600
 ```
 
-That loads the model with Halo's loader. The numbers above were measured through a vLLM server in Halo's vLLM
-image (`public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1`), which the same command starts with
-`--serve --raw_harmony`. Both keep gpt-oss's attention sinks live. Other serving stacks were not tested.
+Repeat with sampling seeds 0, 1 and 2 for both this checkpoint and `unsloth/gpt-oss-20b-BF16`.
+The command starts vLLM locally. A separate check with the Halo loader covered 15 cases.
 
 ## Limits
 
 - The scenarios are synthetic and rule-based. The model has not been tested on real policy documents.
 - Transfer was measured on two other domains, procurement and grants, and on one held-out museum term.
+- The third model's truncated test replies influenced the last training change. On 300 fresh cases after
+  model selection, the base scored 0.6188 and this model 0.8893 in one run each.
+- General instruction following, knowledge, math and tool use have not been assessed.
 - On 88 of 900 test replies it answered that no amendment works, although every test scenario has one.
 - It is a research artifact and no substitute for legal or governance review.

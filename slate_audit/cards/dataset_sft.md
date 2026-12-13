@@ -21,6 +21,8 @@ configs:
 This dataset was made for the White Circle Halo Competition, track `ft-gpt-oss`. It is the full training data of
 [VDiPaola/gpt-oss-20b-slate-audit](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit).
 
+[Read the Slate Audit writeup](https://github.com/VJDiPaola/halo/blob/work/slate_audit/WRITEUP.md)
+
 ## Contents
 
 `train.jsonl`: 9,600 museum acquisition scenarios (generator seeds 100000 to 109599). The training run held out
@@ -58,5 +60,6 @@ That command writes `sft/train.jsonl` with the same bytes as the file here (sha2
 Training uses 14 museum terms. The evaluation,
 [VDiPaola/slate-audit-eval](https://huggingface.co/datasets/VDiPaola/slate-audit-eval), draws from separate seed
 ranges and institution names, adds a museum term that training never sees ("verified provenance") and two
-domains that training never sees (procurement and grants). The builder refuses to write a training set that
-shares a scenario or a prompt with the evaluation set.
+domains that training never sees (procurement and grants). The published splits have no scenario ID or
+exact prompt in common. Run the generator with `--mode all` in place of `--mode sft` to build both
+datasets and check for exact overlap. They share a prompt template.

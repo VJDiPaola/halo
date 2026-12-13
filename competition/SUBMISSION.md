@@ -1,67 +1,60 @@
-# Submission
+# Slate Audit
 
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
-
-## Track
-
-- Track: ft-gpt-oss
-- Model: unsloth/gpt-oss-20b-BF16
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: modal
+- **Track** `ft-gpt-oss` · **Model** `unsloth/gpt-oss-20b-BF16` · **Best-use track** `modal`
 - Team lead: @VJDiPaola
-- Branch of the public fork that holds the final code: work
+- Public fork branch: `work` in `VJDiPaola/halo`
 
 ## What changed and why
 
-Slate Audit teaches gpt-oss-20b to audit how an institution applies a policy whose key terms are undefined: work
-out each reviewing team's reading from its past decisions, replay the review on a slate of candidates, see what
-is selected once capacity runs out and which board commitments break, and name an amendment that fixes it. The
-work is the new package `slate_audit/`, beside Halo; no file under `halo/` changes. It holds a seeded scenario
-generator with a resolver that computes the exact answer, a chance-corrected scorer, a writer of worked
-derivations, a Halo SFT recipe (LoRA on attention and experts at EP8) and a one-command evaluation. The model
-trains on synthetic museum acquisition scenarios only. It is scored on museum scenarios with the training terms,
-on a museum term held out of training, and on procurement and grants, two domains held out entirely.
+Two teams can follow the same policy and disagree about who qualifies. Slate Audit uses their past decisions
+to infer each team's definitions, replay the review under capacity limits and find an amendment that meets
+the board's goals. The new [package](../slate_audit/) generates synthetic cases and worked solutions, scores
+answers against a deterministic resolver and fine-tunes gpt-oss-20b with Halo. Training used museum cases only.
 
-## Result
+## Results
 
-Mean score over the three held-out splits, from 0 to 1: 0.6088 for the base model, 0.905 for
-[VDiPaola/gpt-oss-20b-slate-audit](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit). Each is the mean of
-3 runs (sampling seeds 0, 1, 2) on the same 300 scenarios, temperature 0.2, top-p 0.95, 16384-token cap, through
-vLLM on one B200. Training seed 42.
+The mean score rose from **0.6088 to 0.9050** on 300 scenarios. Both models ran through vLLM on one B200
+at sampling seeds 0, 1 and 2, temperature 0.2, top-p 0.95 and a 16,384-token cap.
 
-- `test_id`, museum with training terms: 0.6482 to 0.987
-- `test_term`, museum with a held-out term: 0.5468 to 0.8574
-- `test_ood`, procurement and grants: 0.6314 to 0.8706
-- Headline by sampling seed: 0.6222 to 0.9023, 0.6362 to 0.9101, 0.568 to 0.9026
-- 300 fresh scenarios (offset 3000), one run each: 0.6188 to 0.8893
-- The earlier third model, same conditions: 0.8278
-- `run.command`, 15 scenarios with Halo's loader on one B200, one run each: 0.4352 to 0.9396
+| Evaluation | Base | Fine-tuned |
+|---|---:|---:|
+| Museum, familiar terms | 0.6482 | 0.9870 |
+| Museum, unseen term | 0.5468 | 0.8574 |
+| Procurement and grants | 0.6314 | 0.8706 |
+| Fresh scenarios, one run at offset 3000 | 0.6188 | 0.8893 |
+
+The base hit the cap on 230 of 900 replies. The fine-tune finished every reply and used 73.5% fewer
+completion tokens on average. Across the 670 pairs where the base finished, scores rose from 0.8178 to 0.9103.
 
 ## How to reproduce
 
+Run from `work`. Training uses Halo's Blackwell 1.3.0 image on eight B200s and seed 42.
+
 ```bash
-python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --count 5 --seed 0 --num_gpus 1
+bash -ec 'd=$(mktemp -d /tmp/slate-audit.XXXXXXXX) &&
+  python -m slate_audit.dataset --mode sft --train_count 9600 --output_dir "$d" &&
+  sed "s|^dataset:.*|dataset: $d/sft/train.jsonl|" slate_audit/configs/gptoss_20b_sft.yaml > "$d/train.yaml" &&
+  exec torchrun --nproc_per_node=8 scripts/training/sft.py "$d/train.yaml" \
+  --test_size=0.02 --output_dir="$d/checkpoints" --report_to=none'
 ```
 
-1 GPU, measured on a B200, 6 minutes with the model download. `--model unsloth/gpt-oss-20b-BF16` scores the base
-model. The full evaluation is `python -m slate_audit.evaluate --model <model> --seed <seed>`; with
-`--serve --raw_harmony` in Halo's vLLM image it runs through a vLLM server, which is how the result was measured.
-Training data: [slate-audit-sft](https://huggingface.co/datasets/VDiPaola/slate-audit-sft). Evaluation data:
-[slate-audit-eval](https://huggingface.co/datasets/VDiPaola/slate-audit-eval). Writeup: `slate_audit/WRITEUP.md`.
+For evaluation, use one B200 in `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1`. Repeat for each seed
+and substitute the base model ID above for the [fine-tuned model](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit).
 
-## What it builds on
+```bash
+python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0 \
+  --serve --raw_harmony --max_workers 96 --timeout 3600
+```
 
-Nothing beyond Halo and the base model.
+[Training data](https://huggingface.co/datasets/VDiPaola/slate-audit-sft) ·
+[Evaluation data](https://huggingface.co/datasets/VDiPaola/slate-audit-eval) ·
+[Writeup](../slate_audit/WRITEUP.md) · [Evaluation logs](../runs/final_eval/)
 
-## Limits
+## Reuse and limits
 
-The scenarios are synthetic and rule-based, and the model was not tested on real policy documents. Transfer was
-measured on one held-out museum term and two other domains. The change of the last training run was chosen after
-reading the previous model's cut-off replies on the test scenarios; the fresh-scenario point was measured after
-all choices. `run.command` needs `slate_audit/`, which the base commit does not have: the baseline of every
-number is the base model, not the base commit. `limitations` and `notes` in the manifest have the rest.
+The project builds on Halo and the base model. We used the third model's truncated test replies to design
+the last training change, chose between models on 180 separate development cases and then ran the fresh
+comparison once. Real policies and general capabilities remain untested.
 
 ## Acknowledgment
 
