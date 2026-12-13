@@ -1,0 +1,68 @@
+{
+  "model": "VDiPaola/gpt-oss-20b-slate-audit",
+  "eval_data": "generate",
+  "splits": [
+    "test_id",
+    "test_term",
+    "test_ood"
+  ],
+  "count_per_split": 5,
+  "offset": 0,
+  "seed": 0,
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "headline_score": 0.9396296296296296,
+  "completion_tokens_total": 45102,
+  "by_split": {
+    "test_id": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 1.0,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 1.0
+      },
+      "completion_tokens_mean": 2838.4
+    },
+    "test_term": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.935,
+      "parts": {
+        "readings": 0.9,
+        "cleared": 1.0,
+        "serves_purpose": 1.0,
+        "selected": 1.0,
+        "outcome": 1.0,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 2779.6
+    },
+    "test_ood": {
+      "count": 5,
+      "errors": 0,
+      "parsed": 5,
+      "truncated": 0,
+      "score": 0.8838888888888888,
+      "parts": {
+        "readings": 1.0,
+        "cleared": 0.9666666666666667,
+        "serves_purpose": 1.0,
+        "selected": 0.8444444444444444,
+        "outcome": 0.8,
+        "amendment": 0.8
+      },
+      "completion_tokens_mean": 3402.4
+    }
+  },
+  "wall_seconds": 344.7
+}
