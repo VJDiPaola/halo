@@ -58,7 +58,7 @@ def build_eval_row(scenario: Any) -> dict[str, Any]:
 
 def _write_jsonl(path: Path, rows: Sequence[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(json.dumps(row) + "\n" for row in rows)
 
 

@@ -21,6 +21,7 @@ from slate_audit.evaluate import (
     load_eval_scenarios,
     parse_args,
     run_local_shard,
+    served_model,
     split_harmony_channels,
 )
 from slate_audit.prompts import reference_answer
@@ -154,6 +155,94 @@ def test_sft_recipe_references_valid_files():
     assert kv["assistant_message_template"] == "<|start|>assistant"
     assert kv["reset_sinks"] == "false"
     assert (_REPO_ROOT / kv["chat_template"]).is_file()
+
+
+def test_serve_and_base_url_are_exclusive():
+    with pytest.raises(SystemExit):
+        parse_args(["--model", "m", "--serve", "--base_url", "http://x"])
+
+
+def test_served_model_needs_the_vllm_command(monkeypatch):
+    monkeypatch.setattr("slate_audit.evaluate.shutil.which", lambda _name: None)
+    with pytest.raises(RuntimeError, match="vllm"), served_model("m", chat_template="t", max_model_len=123):
+        pass
+
+
+class _RunningProcess:
+    instances = []
+
+    def __init__(self, argv):
+        self.argv = argv
+        self.returncode = None
+        self.terminated = False
+        self.__class__.instances.append(self)
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self.returncode = -9
+
+
+class _HealthyResponse:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_served_model_starts_the_server_and_stops_it_on_exit(monkeypatch):
+    _RunningProcess.instances = []
+    monkeypatch.setattr("slate_audit.evaluate.shutil.which", lambda _name: "/bin/vllm")
+    monkeypatch.setattr("slate_audit.evaluate.subprocess.Popen", _RunningProcess)
+    monkeypatch.setattr("slate_audit.evaluate.urllib.request.urlopen", lambda *args, **kwargs: _HealthyResponse())
+
+    with served_model("model-name", chat_template="template.jinja", max_model_len=12345) as base_url:
+        assert base_url == "http://127.0.0.1:8000/v1"
+
+    process = _RunningProcess.instances[0]
+    assert process.argv == [
+        "vllm",
+        "serve",
+        "model-name",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--chat-template",
+        "template.jinja",
+        "--max-model-len",
+        "12345",
+        "--gpu-memory-utilization",
+        "0.90",
+    ]
+    assert process.terminated
+
+
+def test_served_model_raises_when_the_process_exits_first(monkeypatch):
+    class DeadProcess(_RunningProcess):
+        def __init__(self, argv):
+            super().__init__(argv)
+            self.returncode = 3
+
+    monkeypatch.setattr("slate_audit.evaluate.shutil.which", lambda _name: "/bin/vllm")
+    monkeypatch.setattr("slate_audit.evaluate.subprocess.Popen", DeadProcess)
+
+    def no_server(*args, **kwargs):
+        raise OSError("no server")
+
+    monkeypatch.setattr("slate_audit.evaluate.urllib.request.urlopen", no_server)
+    with pytest.raises(RuntimeError, match="status 3"), served_model("m", chat_template="t", max_model_len=123):
+        pass
 
 
 def test_split_harmony_channels_isolates_final_channel():
