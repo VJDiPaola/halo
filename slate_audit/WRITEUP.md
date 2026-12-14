@@ -200,4 +200,4 @@ I'm also entering the best-use tracks for Modal, OpenRouter and Lovable.
 I set up the repository in Google Antigravity with Gemini 4 Neon (High) and used it for additional
 code checks. In Devin's Fusion mode, Claude Fable 5.2 High coordinated the work and SWE-2.1 Medium
 handled delegated coding tasks. I used Codex with GPT-6.3 Astra to verify the results and check the
-submission. GPT-6 Astra and GPT-6 Luna also helped with the site and the review of the saved runs.
+submission.

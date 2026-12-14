@@ -17,7 +17,7 @@ tags:
 
 # gpt-oss-20b Slate Audit
 
-![Slate Audit, an illustrated museum rotunda](assets/slate-audit-model.png)
+![Slate Audit lettering beside a cantilevered house in a forest](assets/slate-audit-model.png)
 
 I fine-tuned `unsloth/gpt-oss-20b-BF16` with [Halo](https://github.com/whitecircle/halo) for the
 White Circle Halo Competition, track `ft-gpt-oss`. Given past decisions, the model infers how each
