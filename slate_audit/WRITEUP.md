@@ -1,6 +1,8 @@
 # Slate Audit
 
-White Circle Halo Competition · `ft-gpt-oss` · Team lead: @VJDiPaola
+White Circle Halo Competition · Team lead: @VJDiPaola
+
+Post-training track · OpenAI gpt-oss (`ft-gpt-oss`)
 
 ## Who counts as an emerging artist?
 
@@ -183,10 +185,19 @@ python -m modal run slate_audit/modal_app.py::train_sft \
 
 ## Platforms used
 
+I'm also entering the best-use tracks for Modal, OpenRouter and Lovable.
+
 | Platform | Use |
 |---|---|
-| Modal | Four full training runs, one interrupted run and smoke tests on eight B200s. Each GPU evaluation used one B200. The project billing report showed $115.73 on December 13. |
-| Hugging Face | Hosts the merged checkpoint, adapter, training file and three evaluation splits. |
-| OpenRouter | Six pilot runs of 60 cases each to check the difficulty of the task. |
-| Mistral | Pilot comparisons with two hosted models. |
-| Lovable | Hosts this writeup and the interactive museum case. |
+| Modal | I ran four full training jobs, one interrupted job and smoke tests on eight B200s. Each GPU evaluation used one B200. The project billing report showed $115.73 on December 13. |
+| OpenRouter | Six 60-case pilots with `openai/gpt-oss-20b` helped me check task difficulty and the effect of a longer token budget. The pilots produced 360 responses. I kept them separate from the final scores. |
+| Lovable | I built one interactive writeup. Readers can switch between the registrar's and the board's definitions to see why they disagree about W01. |
+| Hugging Face | The Hub hosts the merged checkpoint, adapter, training file and three evaluation splits. |
+| Mistral | I ran three 60-case pilots across two hosted models to compare how they handled the task. |
+
+### Coding tools
+
+I set up the repository in Google Antigravity with Gemini 4 Neon (High) and used it for additional
+code checks. In Devin's Fusion mode, Claude Fable 5.2 High coordinated the work and SWE-2.1 Medium
+handled delegated coding tasks. I used Codex with GPT-6.3 Astra to verify the results and check the
+submission. GPT-6 Astra and GPT-6 Luna also helped with the site and the review of the saved runs.

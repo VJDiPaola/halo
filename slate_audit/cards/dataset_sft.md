@@ -18,6 +18,8 @@ configs:
 
 # Slate Audit training data
 
+![Slate Audit training collection of 9,600 museum cases](assets/slate-audit-sft.png)
+
 I generated 9,600 synthetic museum acquisition cases to fine-tune
 [gpt-oss-20b](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit) for the White Circle Halo Competition,
 track `ft-gpt-oss`.

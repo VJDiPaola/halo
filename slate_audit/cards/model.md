@@ -17,6 +17,8 @@ tags:
 
 # gpt-oss-20b Slate Audit
 
+![Slate Audit, an illustrated museum rotunda](assets/slate-audit-model.png)
+
 I fine-tuned `unsloth/gpt-oss-20b-BF16` with [Halo](https://github.com/whitecircle/halo) for the
 White Circle Halo Competition, track `ft-gpt-oss`. Given past decisions, the model infers how each
 team interprets a policy and predicts which candidates the institution will select.

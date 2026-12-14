@@ -22,6 +22,8 @@ configs:
 
 # Slate Audit evaluation
 
+![Slate Audit evaluation collection of 300 cases across three splits](assets/slate-audit-eval.png)
+
 These 300 synthetic cases test whether [the model](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit)
 can infer how teams apply a policy and find an amendment that works. I built this evaluation
 for the White Circle Halo Competition, track `ft-gpt-oss`.

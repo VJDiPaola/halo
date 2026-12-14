@@ -28,7 +28,7 @@ track: "ft-gpt-oss"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: [modal]
+partner_tracks: [modal, openrouter, lovable]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Slate Audit teaches gpt-oss-20b to spot conflicting interpretations of a policy"
@@ -147,10 +147,13 @@ finetune:
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
   used: >-
-    Modal hosted four full SFT runs, one interrupted run and smoke tests on eight B200s. The last training
-    function took 15 minutes 43 seconds including generation. We evaluated on one B200 per job using vLLM
-    for the reported scores and Halo's loader for checks. The project billing report showed USD 115.73 on Dec 13.
-  url: "https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit"           # where to look at what you built, for example a demo
+    Modal ran four full training jobs, one interrupted job and smoke tests on eight B200s. The last job
+    took 15 minutes 43 seconds including data generation. Each GPU evaluation used one B200. The Modal
+    billing report showed USD 115.73 on December 13. I used OpenRouter for six 60-case gpt-oss-20b
+    pilots to check task difficulty and the effect of the token cap. The 360 responses are separate
+    from the reported evaluation. Lovable hosts one interactive writeup where readers can compare
+    two interpretations of the same museum record and inspect the results.
+  url: "https://slate-audit-halo.lovable.app"
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -186,6 +189,7 @@ writeup: "https://slate-audit-halo.lovable.app"  # address of your writeup on yo
                     # a "Platforms used" section.
 artifacts: ["runs/final_eval", "runs/submission_checks", "runs/sft_v4_dev", "runs/served_dev", "runs/sft_v3_dev", "runs/sft_v2_dev", "runs/sft_v1_dev", "runs/pilot_v2b", "runs/pilot_v2", "runs/baseline"]       # paths with logs, traces or profiles
 agents:
+  - {name: "Google Antigravity", model: "gemini-4-neon-high"}
   - {name: "Devin", model: "Fusion (Claude Fable 5.2 High + SWE-2.1 Medium)"}
   - {name: "Codex", model: "gpt-6.3-astra"}
   - {name: "Codex", model: "gpt-6-astra"}

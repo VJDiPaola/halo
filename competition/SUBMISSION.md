@@ -1,6 +1,7 @@
 # Slate Audit
 
-- **Track** `ft-gpt-oss` · **Model** `unsloth/gpt-oss-20b-BF16` · **Best-use track** `modal`
+- Post-training track `ft-gpt-oss` · Model `unsloth/gpt-oss-20b-BF16`
+- Best-use tracks `modal`, `openrouter` and `lovable`
 - Team lead: @VJDiPaola
 - Public fork branch: `work` in `VJDiPaola/halo`
 
