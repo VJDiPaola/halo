@@ -49,7 +49,8 @@ python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0
 
 [Training data](https://huggingface.co/datasets/VDiPaola/slate-audit-sft) ·
 [Evaluation data](https://huggingface.co/datasets/VDiPaola/slate-audit-eval) ·
-[Writeup](https://slate-audit-halo.lovable.app) · [Evaluation logs](../runs/final_eval/)
+[Writeup](https://slate-audit-halo.lovable.app) · [X post](https://x.com/teamvinceai/status/2132359391022047367) ·
+[Evaluation logs](../runs/final_eval/)
 
 ## Reuse and limits
 
