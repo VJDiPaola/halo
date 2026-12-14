@@ -114,7 +114,7 @@ def test_sft_rows_render_under_gpt_oss_harmony_template(scenarios):
     assert "<|end|><|start|>assistant<|channel|>final<|message|>{" in rendered
     assert rendered.endswith("<|return|>")
 
-    # The user turn's null `thinking`, which keeps the two messages' keys alike, renders as no key at all does.
+    # A null `thinking` field keeps both turns' keys identical without changing the rendered prompt.
     assert set(messages[0]) == set(messages[1])
     assert messages[0]["thinking"] is None
     bare = [{"role": "user", "content": messages[0]["content"]}, messages[1]]

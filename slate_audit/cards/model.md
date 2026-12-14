@@ -17,60 +17,54 @@ tags:
 
 # gpt-oss-20b Slate Audit
 
-This model was made for the White Circle Halo Competition, track `ft-gpt-oss`. It is `unsloth/gpt-oss-20b-BF16`
-fine-tuned with [Halo](https://github.com/whitecircle/halo) to audit how an institution applies a policy whose
-key terms are undefined.
+I fine-tuned `unsloth/gpt-oss-20b-BF16` with [Halo](https://github.com/whitecircle/halo) for the
+White Circle Halo Competition, track `ft-gpt-oss`. Given past decisions, the model infers how each
+team interprets a policy and predicts which candidates the institution will select.
 
 [Read the Slate Audit writeup](https://slate-audit-halo.lovable.app)
 
 ## What it does
 
-The prompt gives a policy clause, the board's purpose, the readings staff use for each undefined term, each
-reviewing team's past decisions, a slate of candidates, capacity limits, the board's commitments and the
-amendments the board could adopt. The model works out:
+For example, a museum registrar might count an artist as emerging until their first solo museum
+show. The board might mean fewer than ten years of exhibiting. The prompt supplies the possible
+definitions, past decisions, candidates, capacity limits, commitments and policy options.
 
-1. which reading each team applies, from its past decisions;
-2. which candidates each team clears;
-3. which candidates serve the board's purpose;
-4. which candidates are selected under the current review, after capacity;
-5. whether the board's expectation is met, and which commitments are broken;
-6. an amendment that works, or `null` when none of the options does.
-
-It reasons in the Harmony analysis channel and ends with one JSON object in the final channel.
+The model uses the Harmony analysis channel and returns one JSON object in the final channel.
+It reports each team's definitions and approvals, which candidates match the board's purpose,
+who gets selected and whether the outcome meets expectations or breaks commitments. It proposes
+an amendment or returns `null` if none works.
 
 ## Training
 
-- Method: supervised fine-tuning with Halo 1.3.0 on the `competition` branch, LoRA (rank 64, alpha 128) on the
-  attention projections and the expert projections, merged into the weights on save.
-- Data: 9,600 synthetic museum acquisition scenarios from
-  [VDiPaola/slate-audit-sft](https://huggingface.co/datasets/VDiPaola/slate-audit-sft), each with a worked
-  derivation. Halo used 9,408 for training and held out 192 to track loss. No procurement or grant scenario and no scenario
-  with the term "verified provenance" is in training.
-- Run: one epoch, 257 steps, learning rate 1e-4, rows up to 12,288 tokens, 8 B200 GPUs on Modal, 497 seconds
-  of training.
-- Code, recipe and logs: [slate_audit/](https://github.com/VJDiPaola/halo/tree/work/slate_audit) in the
-  competition fork.
+Halo 1.3.0 applied LoRA (rank 64, alpha 128) to attention and expert projections and merged the
+adapters into the weights on save. Of the 9,600 [synthetic museum cases](https://huggingface.co/datasets/VDiPaola/slate-audit-sft),
+Halo used 9,408 for supervised fine-tuning and held out 192 to track loss. Training excluded
+procurement, grants and the museum term "verified provenance."
+
+The [training loop](https://github.com/VJDiPaola/halo/blob/work/runs/sft_v4_dev/v4-T-train.log)
+took 497.2 seconds on eight B200s on Modal. The [recipe](https://github.com/VJDiPaola/halo/blob/work/slate_audit/configs/gptoss_20b_sft.yaml)
+used one epoch, 257 steps, a learning rate of 0.0001 and sequences up to 12,288 tokens.
 
 ## Results
 
-Mean of three seeds on 100 scenarios per split from
-[VDiPaola/slate-audit-eval](https://huggingface.co/datasets/VDiPaola/slate-audit-eval), temperature 0.2,
-top-p 0.95, 16,384-token cap, score in [0, 1]. All truncated replies lacked a scorable answer.
+Each score averages three seeds on 100 [cases per split](https://huggingface.co/datasets/VDiPaola/slate-audit-eval).
+Both models used temperature 0.2, top-p 0.95 and a 16,384-token cap. Scores range from 0 to 1.
 
 | Split | Base | This model |
 |---|---|---|
-| Museum acquisitions, terms seen in training | 0.648 | 0.987 |
-| Museum acquisitions, a term held out of training | 0.547 | 0.857 |
-| Procurement and grants, held out entirely | 0.631 | 0.871 |
-| Mean of the three | 0.609 | 0.905 |
+| Museum, familiar terms | 0.6482 | 0.9870 |
+| Museum, unseen term | 0.5468 | 0.8574 |
+| Procurement and grants | 0.6314 | 0.8706 |
+| Mean | 0.6088 | 0.9050 |
 
-The base model hit the cap on 230 of 900 replies and this model on none. Mean completion length fell
+The base hit the cap before giving a scorable answer on 230 of 900 replies. The fine-tuned model
+finished all 900. Mean completion length fell
 from 10,045 to 2,657 tokens. On the 670 pairs where the base finished, the scores were 0.8178 and 0.9103.
 
 ## Use
 
 Build the prompt with `slate_audit.prompts.render_prompt` and score a reply with `slate_audit.scoring.score_text`.
-To reproduce the reported scores, run from the root of the `work` branch on one visible B200 in
+To reproduce the reported scores, run from the root of the [work branch](https://github.com/VJDiPaola/halo/tree/work) on one visible B200 in
 `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1`.
 
 ```bash
@@ -83,10 +77,8 @@ The command starts vLLM locally. A separate check with the Halo loader covered 1
 
 ## Limits
 
-- The scenarios are synthetic and rule-based. The model has not been tested on real policy documents.
-- Transfer was measured on two other domains, procurement and grants, and on one held-out museum term.
-- The third model's truncated test replies influenced the last training change. On 300 fresh cases after
-  model selection, the base scored 0.6188 and this model 0.8893 in one run each.
-- General instruction following, knowledge, math and tool use have not been assessed.
-- On 88 of 900 test replies it answered that no amendment works, although every test scenario has one.
-- It is a research artifact and no substitute for legal or governance review.
+- I read truncated test replies from the third run before changing the training data. After model
+  selection, I ran each model once on 300 fresh cases. The base scored 0.6188 and this model 0.8893.
+- Every main test case has a solution. The model still returned `null` in 88 of 900 replies.
+- I tested synthetic cases only. Real policy documents, general instruction following, knowledge,
+  math and tool use remain untested. This research model cannot replace legal or governance review.

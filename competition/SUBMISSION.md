@@ -6,10 +6,10 @@
 
 ## What changed and why
 
-Two teams can follow the same policy and disagree about who qualifies. Slate Audit uses their past decisions
-to infer each team's definitions, replay the review under capacity limits and find an amendment that meets
-the board's goals. The new [package](../slate_audit/) generates synthetic cases and worked solutions, scores
-answers against a deterministic resolver and fine-tunes gpt-oss-20b with Halo. Training used museum cases only.
+Does an emerging artist need a short career, or does it matter more that no museum has given them a solo
+show? I fine-tuned gpt-oss-20b with Halo to infer each team's rules from past decisions, work out who
+qualifies under a budget and propose a policy amendment. The [generator and scorer](../slate_audit/)
+use the same rules to solve each case and check the answer. Training used only synthetic museum cases.
 
 ## Results
 
@@ -52,12 +52,10 @@ python -m slate_audit.evaluate --model VDiPaola/gpt-oss-20b-slate-audit --seed 0
 
 ## Reuse and limits
 
-The project builds on Halo and the base model. We used the third model's truncated test replies to design
-the last training change, chose between models on 180 separate development cases and then ran the fresh
-comparison once. Real policies and general capabilities remain untested.
+I used Halo and the base model above. After reading the third model's truncated test replies, I added
+training cases with no working amendment. I chose the final model on 180 separate development cases,
+then ran each model once on fresh cases. I have not tested real policies or general capabilities.
 
 ## Acknowledgment
-
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
 - Rules read and accepted by: @VJDiPaola, 2026-12-02

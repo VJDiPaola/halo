@@ -4,26 +4,28 @@ White Circle Halo Competition · `ft-gpt-oss` · Team lead: @VJDiPaola
 
 ## Who counts as an emerging artist?
 
-A museum agrees to acquire only low-maintenance work by emerging artists. The registrar approves a gift
-that needs 20 hours of care a year. Its artist has been exhibiting for 12 years. How did that pass review?
+The Three Forks Art Museum wants low-maintenance work by emerging artists. Its registrar accepts a gift
+that needs 20 hours of care a year. The artist has been exhibiting for 12 years.
 
-The work can sit in ordinary storage, and the artist has never had a solo museum show. Those are the
-registrar's two tests. The board wanted to limit annual care hours and support artists in their first
-decade. Nobody defined the terms in the policy.
+The registrar checked whether the work could go into ordinary storage and whether the artist had ever
+had a solo museum show. The board had different tests in mind. It wanted to spend at most four hours
+a year on care and support artists who had been exhibiting for fewer than ten years.
 
-The gift is W01, a work on paper in the [first synthetic museum case](https://huggingface.co/datasets/VDiPaola/slate-audit-eval/viewer/default/test_id?row=0).
-Approval from one team is enough. The museum takes four works. Three serve the board's purpose.
-The fine-tuned model identified the exception, reconstructed all three teams' rules and found a working
-amendment. On the same case at sampling seed 0, the base model reached the token cap without an answer.
+The gift is W01, a work on paper in the [first synthetic case](https://huggingface.co/datasets/VDiPaola/slate-audit-eval/viewer/default/test_id?row=0).
+One team's approval is enough. Of the four works the museum takes, only W01 falls outside the board's
+stated purpose.
 
-I built Slate Audit to test whether a model could trace a decision like this from the evidence. A board
-could use that trace to see who would qualify under a proposed clarification before adopting it.
-So far I have tested the idea only on synthetic records.
+I built Slate Audit to find out whether a model could reconstruct the rules each team used from its
+past decisions. At sampling seed 0, the base model ran out of tokens. The fine-tuned model recovered
+all three teams' rules and identified W01. Its proposed amendment allowed works that could travel
+without a courier, required fewer than ten years of exhibiting and ruled out purchases over $60,000.
+That combination met the board's goals for this group of works.
 
 ## Results
 
-I fine-tuned gpt-oss-20b with Halo on museum decisions. Its mean score rose from **0.6088 to 0.9050**
-on 300 cases. It also improved on procurement and grants, two domains absent from training.
+I fine-tuned gpt-oss-20b with Halo on synthetic museum decisions. Its mean audit score rose from
+**0.6088 to 0.9050** on 300 cases. The model improved on procurement and grant decisions even though
+it had seen neither in training.
 
 | Test split | Base | Fine-tuned | Gain (95% interval) |
 |---|---:|---:|---:|
@@ -37,8 +39,9 @@ one B200 per job, with temperature 0.2, top-p 0.95 and a 16,384-token cap. I ave
 for each case and weighted the splits equally. The intervals resample paired cases within each split
 with replacement, using 100,000 bootstrap draws and the 2.5th and 97.5th percentiles.
 
-After all model choices, I ran both models on 300 fresh cases at offset 3000 and seed 0. Scores rose
-from **0.6188 to 0.8893**, a gain of 0.270 (95% interval 0.221 to 0.321). This was one run per model.
+I used errors from an earlier model on these cases to revise training. After choosing the final model,
+I ran each model once on 300 fresh cases at offset 3000 and seed 0. The base scored 0.6188 and the
+fine-tuned model scored 0.8893. The gain was 0.270 (95% interval 0.221 to 0.321).
 
 ### How much did finishing the answer matter?
 
@@ -48,13 +51,13 @@ from **0.6188 to 0.8893**, a gain of 0.270 (95% interval 0.221 to 0.321). This w
 | Replies cut off | 230 | 0 |
 | Perfect answers | 269 | 584 |
 
-The fine-tune used **73.5% fewer completion tokens** on average. A reply without a scorable answer earns
-zero. All 230 base replies that hit the cap scored zero, and the fine-tune averaged 0.8896 on those
-same case and seed pairs. They account for about 0.227 of the 0.296 overall gain.
+The fine-tuned model used 73.5% fewer completion tokens on average. Most of the gain came from the
+230 replies where the base hit the cap before giving a scorable answer. The base scored zero on
+those replies. The fine-tuned model averaged 0.8896 on the same cases and seeds, accounting for
+about 0.227 of the 0.296 overall gain.
 
-On the other 670 pairs, both models finished. Scores rose from 0.8178 to 0.9103. That comparison selects
-cases by the base model's behavior, so it cannot tell us how either model would perform with a larger budget.
-The full result above includes every reply.
+Both models finished the other 670 pairs. Their scores were 0.8178 and 0.9103. Restricting the
+comparison to replies the base finished cannot tell us what a higher token cap would do.
 
 ## What the audit measures
 
@@ -63,38 +66,43 @@ reveal which of three definitions each team uses for each term. The model must r
 10 to 14 candidates in order. An approval can still fall through when the next item exceeds the remaining
 budget or another capacity limit.
 
-The model returns one JSON object. A deterministic resolver checks the teams' definitions, whom they
-approve, which candidates meet the board's purpose, who gets selected, which commitments break and
-whether an amendment fixes the outcome. These six parts respectively contribute 15%, 15%, 10%, 20%,
-15% and 25% of the score. For a candidate set containing both qualifying and nonqualifying items,
-naming everyone or no one earns zero. A working amendment gets half credit if it adds an unnecessary
-safeguard.
+The model returns one JSON object. A program applies the rules to the same record and scores each
+part of the answer.
 
-I chose three splits to separate new records from new language and a change of domain. The first uses
-the same 14 museum terms under new institution names. The second introduces "verified provenance."
-The third has 50 procurement and 50 grant cases. The published training and evaluation files share
-no scenario ID or exact prompt. They share a prompt template. I have not independently ruled out near
-duplicates.
+| Question | Weight |
+|---|---:|
+| How does each team define the terms? | 15% |
+| Which candidates does each team approve? | 15% |
+| Which candidates serve the board's purpose? | 10% |
+| Who gets selected within the limits? | 20% |
+| Does the outcome meet expectations and honor the board's commitments? | 15% |
+| Which amendment fixes the outcome? | 25% |
+
+When some candidates qualify and others do not, naming everyone or no one earns zero for that set.
+A working amendment gets half credit if it adds an unnecessary safeguard.
+
+The first split uses the 14 familiar museum terms at new institutions. The second introduces
+"verified provenance." The third has 50 procurement and 50 grant cases. Training and evaluation
+share a prompt template. I found no shared scenario IDs or identical prompts. I have not ruled
+out near duplicates.
 
 ## What changed during training
 
-Code wrote each prompt, computed the answer and produced a worked derivation. The builder checks that
-each reference answer earns full credit. The final dataset contains 9,600 museum cases. Halo held
-out 192 for monitoring loss and trained on **9,408**.
+I generated 9,600 museum cases. For each one, the generator wrote the prompt, solved the case and
+recorded the steps. It checked that the answer earned full credit before saving it. Halo trained
+on 9,408 cases and held out 192 to track loss.
 
 The first run scored 0.77 on 72 development cases. Showing every field comparison and tracing how each
 amendment affected capacity raised that to 0.82. I then expanded the museum vocabulary from four terms
 to 14. The third model scored 0.8278 on the main evaluation, but 58 of its 900 replies ran out of tokens.
 
-Reading those test replies influenced the fourth run. When the model made a mistake and could find
-no working amendment, it sometimes kept listing options. Every training case up to that point had
-a solution. I numbered the search steps and gave it 960 cases out of 9,600 where the correct response
-was to stop and return `null`.
+In those test replies I saw the model keep listing options after a mistake left it unable to find a
+working amendment. Every training case so far had a solution. For the fourth run, I numbered the
+search steps and made 960 of the 9,600 cases unsolvable. The right answer on those cases was `null`.
 
 I chose between the last two models on 180 separate development cases. Their scores were 0.8202 and
 0.9017. The fourth model did slightly worse on familiar museum terms there, but improved on the other
-two splits. Because the earlier test replies informed the change, the fresh run is the independent
-check on that choice.
+two splits.
 
 ### Where it still fails
 
@@ -108,8 +116,7 @@ following, general knowledge, math or tool use.
 
 ## How to reproduce
 
-Start at the root of the [work branch](https://github.com/VJDiPaola/halo/tree/work). Both commands use
-the submitted package. To compare models, change the weights loaded by the evaluator.
+Run the commands from the root of the [work branch](https://github.com/VJDiPaola/halo/tree/work).
 
 ### Score the two models
 
@@ -144,8 +151,8 @@ expert parallelism 8, LoRA rank 64 on attention and expert projections, a learni
 and training seed 42. Halo packs rows to 12,288 tokens. It computes loss on the derivation and the
 final answer, keeps the pretrained attention sinks frozen and merges the adapters when saving.
 
-The checked-in recipe points to the published dataset. This command follows the training job by
-regenerating the data and pointing a temporary recipe at the local file. Allow room under `/tmp`
+The recipe names the dataset on Hugging Face. The original job regenerated the rows locally.
+The command below does the same with a temporary copy of the recipe. Allow room under `/tmp`
 for the data and merged checkpoint.
 
 ```bash
@@ -156,9 +163,9 @@ bash -ec 'd=$(mktemp -d /tmp/slate-audit.XXXXXXXX) &&
   --test_size=0.02 --output_dir="$d/checkpoints" --report_to=none'
 ```
 
-I launched the original [Modal job](https://github.com/VJDiPaola/halo/blob/work/slate_audit/modal_app.py)
-with the command below. It requires a configured Modal account and the `huggingface-secret` used by the launcher.
-The function took 15 minutes 43 seconds including data generation.
+The original [Modal job](https://github.com/VJDiPaola/halo/blob/work/slate_audit/modal_app.py)
+took 15 minutes 43 seconds including data generation. To run it on Modal, configure your account
+and the launcher's `huggingface-secret`.
 The [training loop](https://github.com/VJDiPaola/halo/blob/work/runs/sft_v4_dev/v4-T-train.log)
 took 497.2 seconds for one epoch of 257 steps. The portable command above has not been timed separately.
 
@@ -182,4 +189,4 @@ python -m modal run slate_audit/modal_app.py::train_sft \
 | Hugging Face | Hosts the merged checkpoint, adapter, training file and three evaluation splits. |
 | OpenRouter | Six pilot runs of 60 cases each to check the difficulty of the task. |
 | Mistral | Pilot comparisons with two hosted models. |
-| Lovable | Publication platform for this writeup. |
+| Lovable | Hosts this writeup and the interactive museum case. |

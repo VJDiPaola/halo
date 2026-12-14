@@ -22,21 +22,22 @@ configs:
 
 # Slate Audit evaluation
 
-This dataset was made for the White Circle Halo Competition, track `ft-gpt-oss`. It is the evaluation set of
-[VDiPaola/gpt-oss-20b-slate-audit](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit).
+These 300 synthetic cases test whether [the model](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit)
+can infer how teams apply a policy and find an amendment that works. I built this evaluation
+for the White Circle Halo Competition, track `ft-gpt-oss`.
 
 [Read the Slate Audit writeup](https://slate-audit-halo.lovable.app)
 
 ## Contents
 
-100 scenarios per split, none of which is in the training data
-([VDiPaola/slate-audit-sft](https://huggingface.co/datasets/VDiPaola/slate-audit-sft)):
+Each split has 100 cases. The [training data](https://huggingface.co/datasets/VDiPaola/slate-audit-sft)
+uses the same prompt template but shares no scenario IDs or identical prompts with this evaluation.
 
 | Split | Scenarios | Seeds |
 |---|---|---|
-| `test_id` | museum acquisitions with the 14 terms training uses, under institution names training never sees | 300000 to 300099 |
-| `test_term` | museum acquisitions whose policy uses "verified provenance", a term held out of training | 400000 to 400099 |
-| `test_ood` | procurement and grants, two domains held out of training | 500000 to 500099 |
+| `test_id` | New museums using the 14 terms from training | 300000 to 300099 |
+| `test_term` | Museum policies using the unseen term "verified provenance" | 400000 to 400099 |
+| `test_ood` | 50 procurement and 50 grant cases, both domains absent from training | 500000 to 500099 |
 
 Every scenario here has at least one amendment that works.
 
@@ -51,14 +52,23 @@ Every scenario here has at least one amendment that works.
 
 ## Scoring
 
-A reply is scored in [0, 1] against the resolver's ground truth: team readings 0.15, candidates each team clears
-0.15, candidates that serve the purpose 0.10, candidates selected 0.20, expectation and commitments 0.15,
-amendment 0.25. For candidate sets with both qualifying and nonqualifying items, naming everyone or no one
-earns zero. Three constant answers score 0.12 to 0.13 on these scenarios.
+The scorer compares each reply with the solution computed from the rules. Scores range from 0 to 1.
+
+| Part of the answer | Weight |
+|---|---:|
+| Each team's definitions | 15% |
+| Each team's approvals | 15% |
+| Candidates who serve the board's purpose | 10% |
+| Final selections after capacity limits | 20% |
+| Expectations and commitments | 15% |
+| Policy amendment | 25% |
+
+When some candidates qualify and others do not, naming everyone or no one earns zero for that set.
+Three fixed answers scored between 0.12 and 0.13.
 
 To reproduce the reported evaluation, use one visible B200 in
-`public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1` and run from the root of the
-[competition fork](https://github.com/VJDiPaola/halo/tree/work/slate_audit):
+`public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.1`. Run from the root of the
+[work branch](https://github.com/VJDiPaola/halo/tree/work).
 
 ```bash
 python -m slate_audit.evaluate --model unsloth/gpt-oss-20b-BF16 --seed 0 \
@@ -75,11 +85,11 @@ The table averages three sampling seeds at temperature 0.2, top-p 0.95 and a 16,
 
 | Split | `unsloth/gpt-oss-20b-BF16` | `VDiPaola/gpt-oss-20b-slate-audit` |
 |---|---|---|
-| `test_id` | 0.648 | 0.987 |
-| `test_term` | 0.547 | 0.857 |
-| `test_ood` | 0.631 | 0.871 |
-| Mean | 0.609 | 0.905 |
+| `test_id` | 0.6482 | 0.9870 |
+| `test_term` | 0.5468 | 0.8574 |
+| `test_ood` | 0.6314 | 0.8706 |
+| Mean | 0.6088 | 0.9050 |
 
-The third model's truncated replies on these cases informed a training change. Model selection used
-180 separate development cases. On 300 fresh cases drawn after selection, the base scored 0.6188
-and the fine-tune 0.8893 in one run each.
+I changed the training data after examining the third model's truncated replies on these cases.
+I chose the final model on 180 separate development cases, then ran each model once on 300 fresh
+cases. The base scored 0.6188 and the fine-tuned model scored 0.8893.
