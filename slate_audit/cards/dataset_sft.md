@@ -21,7 +21,7 @@ configs:
 This dataset was made for the White Circle Halo Competition, track `ft-gpt-oss`. It is the full training data of
 [VDiPaola/gpt-oss-20b-slate-audit](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit).
 
-[Read the Slate Audit writeup](https://github.com/VJDiPaola/halo/blob/work/slate_audit/WRITEUP.md)
+[Read the Slate Audit writeup](https://slate-audit-halo.lovable.app)
 
 ## Contents
 

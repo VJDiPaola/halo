@@ -21,7 +21,7 @@ This model was made for the White Circle Halo Competition, track `ft-gpt-oss`. I
 fine-tuned with [Halo](https://github.com/whitecircle/halo) to audit how an institution applies a policy whose
 key terms are undefined.
 
-[Read the Slate Audit writeup](https://github.com/VJDiPaola/halo/blob/work/slate_audit/WRITEUP.md)
+[Read the Slate Audit writeup](https://slate-audit-halo.lovable.app)
 
 ## What it does
 
