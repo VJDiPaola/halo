@@ -1,3 +1,29 @@
+# Slate Audit
+
+Does an artist count as emerging if they have worked for years but never had a solo museum show?
+I fine-tuned gpt-oss-20b with [White Circle's Halo](https://github.com/whitecircle/halo) to infer a
+committee's rules from past decisions, select applicants within a budget and propose a change to the rules.
+
+[Read the project write-up](https://slate-audit-halo.lovable.app/) · [View the model](https://huggingface.co/VDiPaola/gpt-oss-20b-slate-audit) · [Reproduce the experiment](https://github.com/VJDiPaola/halo/blob/work/competition/SUBMISSION.md)
+
+## How I tested the model
+
+I wrote a [case generator](https://github.com/VJDiPaola/halo/blob/f3c37f044c1446dae5f44222dc68d3c63bb84a66/slate_audit/generator.py)
+and a [scorer](https://github.com/VJDiPaola/halo/blob/f3c37f044c1446dae5f44222dc68d3c63bb84a66/slate_audit/scoring.py)
+that use the same rules. I trained the model on synthetic museum cases, then tested whether it could
+apply what it learned to unfamiliar terms, procurement and grants.
+
+On a fresh set of 300 synthetic cases, the mean score rose from
+[0.6188 for the base model](https://github.com/VJDiPaola/halo/blob/f3c37f044c1446dae5f44222dc68d3c63bb84a66/runs/submission_checks/unsloth__gpt-oss-20b-BF16-seed0-served-fresh3000.summary.json)
+to [0.8893 after fine-tuning](https://github.com/VJDiPaola/halo/blob/f3c37f044c1446dae5f44222dc68d3c63bb84a66/runs/submission_checks/VDiPaola__gpt-oss-20b-slate-audit-seed0-served-fresh3000.summary.json).
+I ran each model once with the same sampling settings. The score combines several parts of each answer.
+I have yet to test the model on real policies.
+
+My code and results live on the [work branch](https://github.com/VJDiPaola/halo/tree/work).
+The rest of this page documents the upstream Halo framework.
+
+---
+
 <p align="center">
     <img src="/logo.png" height="100" alt="Halo logo: a white ring on black">
     <h3 align="center">Halo</h3>
